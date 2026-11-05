@@ -874,15 +874,20 @@ body.ingame .logp .log{padding-bottom:60px}
 .dnum{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font-size:11px;font-weight:900;display:grid;place-items:center}
 .dock-chat{width:min(360px,calc(100vw - 24px));height:min(460px,60vh);display:flex}
 .dock-chat .chatp{flex:1;min-height:0;box-shadow:var(--shadow)}
-.emopick{display:grid;grid-template-columns:repeat(5,auto);gap:4px;padding:8px;max-width:calc(100vw - 24px)}
+.emopick{display:flex;flex-direction:column;gap:8px;padding:10px;width:min(320px,calc(100vw - 24px));max-height:min(65vh,calc(100vh - 120px));overflow:auto;overscroll-behavior:contain}
 .emopick button{border:none;background:var(--panel2);border-radius:10px;min-width:44px;height:40px;padding:0 8px;font:inherit;font-size:20px;font-weight:900;color:var(--ink);cursor:pointer}
-.emopick button:not(:first-child):nth-child(n+11){font-size:13px}
+.emopick button.word{font-size:13px;line-height:1.15;height:auto;min-height:36px;padding:0 12px;border-radius:999px}
+.emopick .estickers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.emopick button.sticker{width:100%;height:auto;aspect-ratio:1;padding:0;overflow:hidden;border-radius:12px;background:var(--panel2)}
+.emopick button.sticker img{width:100%;height:100%;object-fit:cover;display:block}
+.emopick .ewords{display:flex;flex-wrap:wrap;gap:4px}
 .emopick button:hover:not(:disabled){background:var(--on-bg)}
-.emopick .hint{grid-column:1/-1;margin:2px 0 0}
+.emopick .hint{margin:0}
 .emotes{position:fixed;inset:0;pointer-events:none;z-index:17;overflow:hidden}
 .emote{position:absolute;bottom:90px;display:flex;flex-direction:column;align-items:center;gap:2px;animation:emote 3.2s ease-out forwards}
 .emote b{font-size:44px;line-height:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
 .emote.word b{font-size:20px;font-weight:900;background:var(--gold);color:#3a2a06;padding:6px 14px;border-radius:999px;box-shadow:var(--shadow)}
+.emote.sticker img{width:130px;height:130px;object-fit:cover;border-radius:14px;background:#fff;box-shadow:var(--shadow),0 3px 6px rgba(0,0,0,.35)}
 .emote span{font-size:12px;font-weight:900;color:#fff;background:var(--pc);padding:1px 8px;border-radius:999px;box-shadow:0 2px 4px rgba(0,0,0,.3)}
 @keyframes emote{0%{opacity:0;transform:translateY(20px) scale(.5)}12%{opacity:1;transform:translateY(0) scale(1.15)}22%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-220px)}}
 @media (prefers-reduced-motion:reduce){.emote{animation:none;opacity:1}}

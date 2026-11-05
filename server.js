@@ -9,6 +9,7 @@ const N = require("./shared/nomad.js");
 const M = require("./shared/mukhtar.js");
 const B = require("./shared/bunker.js");
 const F = require("./shared/mafia.js");
+const { STICKERS } = require("./shared/stickers.js");
 const db = require("./db.js");
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -35,8 +36,11 @@ const STATIC = {
   "/bunker-client.js": ["public/bunker-client.js", "text/javascript; charset=utf-8"],
   "/mafia.js": ["shared/mafia.js", "text/javascript; charset=utf-8"],
   "/mafia-client.js": ["public/mafia-client.js", "text/javascript; charset=utf-8"],
+  "/stickers.js": ["shared/stickers.js", "text/javascript; charset=utf-8"],
   "/favicon.svg": ["public/favicon.svg", "image/svg+xml"],
 };
+// Картинки-стикеры из static/ раздаются по /static/<id>.jpeg.
+for (const s of STICKERS) STATIC[`/static/${s.id}.jpeg`] = [`static/${s.id}.jpeg`, "image/jpeg"];
 // Версия клиента — хеш статики на момент запуска. Вкладка, открытая до обновления, увидит другую версию и перезагрузится.
 const BUILD = crypto.createHash("sha256").update(Object.values(STATIC).map(([f]) => fs.readFileSync(path.join(__dirname, f))).join("\0")).digest("hex").slice(0, 12);
 
@@ -46,8 +50,8 @@ const CHAT_MAX = 150, CHAT_LEN = 300, CHAT_GAP_MS = 700;
 // Игрок, у которого нет открытой вкладки с партией дольше этого, заменяется ботом — если в партии остался кто-то из людей.
 // Вернётся — место отдаётся ему само.
 const OFFLINE_MS = Number(process.env.OFFLINE_MS) || 60 * 1000;
-const EMOTES = ["👍", "😂", "😮", "😡", "😭", "🔥", "👏", "🤔", "🙏", "💀", "Кой!", "Жакшы!", "Ой-бой!", "Рахмат!", "Реванш?", "Быстрее!"];
-const EMOTE_GAP_MS = 1200;
+const EMOTES = ["Кой!", "Жакшы!", "Ой-бой!", "Рахмат!", "Реванш?", "Быстрее!", "Я тебя запомнил", "АСКААААР", "Нихуя себе", "Вот это поворот!", "Да ладно?!", "Красавчик!", "Это фиаско, братан", "Шайтан!"];
+const STICKER_IDS = new Set(STICKERS.map((s) => s.id));
 // Настройки комнаты, которые переезжают в реванш.
 const KEEP_SETTINGS = ["turnTime", "mods", "mapSize", "target", "head", "talk"];
 const R = (g) => (g && GAMES[g.game]) || L;
@@ -449,11 +453,9 @@ function handle(ws, msg) {
     case "emote": {
       const g = games.get(ws.code);
       if (!g || !ws.playerId) return;
-      if (!EMOTES.includes(msg.e)) return send(ws, { t: "error", message: "Неизвестная эмоция" });
-      const pi = seatOf(g, ws.playerId), now = Date.now();
+      if (!EMOTES.includes(msg.e) && !STICKER_IDS.has(msg.e)) return send(ws, { t: "error", message: "Неизвестная эмоция" });
+      const pi = seatOf(g, ws.playerId);
       if (pi < 0) return send(ws, { t: "error", message: "Эмоции — только для игроков за столом" });
-      if (now - (ws.emoteAt || 0) < EMOTE_GAP_MS) return;
-      ws.emoteAt = now;
       for (const c of clients) if (c.code === g.code) send(c, { t: "emote", code: g.code, i: pi, e: msg.e });
       return;
     }

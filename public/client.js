@@ -408,16 +408,23 @@ function soundNotice(old, s) {
 }
 
 // --- эмоции ---
-const EMOTES = ["👍", "😂", "😮", "😡", "😭", "🔥", "👏", "🤔", "🙏", "💀", "Кой!", "Жакшы!", "Ой-бой!", "Рахмат!", "Реванш?", "Быстрее!"];
+const EMOTES = ["Кой!", "Жакшы!", "Ой-бой!", "Рахмат!", "Реванш?", "Быстрее!", "Я тебя запомнил", "АСКААААР", "Нихуя себе", "Вот это поворот!", "Да ладно?!", "Красавчик!", "Это фиаско, братан", "Шайтан!"];
+const isEmoji = (e) => /^\p{Extended_Pictographic}/u.test(e);
+const stickerById = (id) => STICKERS.find((s) => s.id === id);
 function showEmote(i, e) {
   const s = game, p = s.players[i];
   if (!p) return;
   sfx("pop");
-  const el = document.createElement("div"), pic = /^\p{Extended_Pictographic}/u.test(e);
-  el.className = `emote ${pic ? "big" : "word"}`;
+  const el = document.createElement("div"), sticker = stickerById(e);
   el.style.setProperty("--pc", p.color || "var(--gold)");
   el.style.left = `${12 + Math.random() * 60}%`;
-  el.innerHTML = `<b>${esc(e)}</b><span>${esc(nameOf(s, i))}</span>`;
+  if (sticker) {
+    el.className = "emote sticker";
+    el.innerHTML = `<img src="/static/${sticker.id}.jpeg" alt="${esc(sticker.label)}" draggable="false"><span>${esc(nameOf(s, i))}</span>`;
+  } else {
+    el.className = `emote ${isEmoji(e) ? "big" : "word"}`;
+    el.innerHTML = `<b>${esc(e)}</b><span>${esc(nameOf(s, i))}</span>`;
+  }
   $("emotes").append(el);
   setTimeout(() => el.remove(), 3200);
 }
@@ -429,9 +436,14 @@ function renderDock() {
   if (!s || !currentCode) { d.hidden = true; d.innerHTML = ""; return; }
   const seat = mySeat(s), sideChat = s.game === "bunker" || s.game === "mafia" || s.status === "lobby";
   const unread = sideChat || ui.chatOpen ? 0 : chatLog.filter((m) => m.n > (ui.chatSeen || 0) && m.i !== seat).length;
+  const picker = !ui.emoteOpen ? "" : `<div class="panel emopick" role="menu" aria-label="Эмоции">
+    <div class="estickers">${STICKERS.map((st) => `<button class="sticker" data-emote="${esc(st.id)}" title="${esc(st.label)}" aria-label="${esc(st.label)}" role="menuitem" ${seat >= 0 ? "" : "disabled"}><img src="/static/${st.id}.jpeg" alt="" loading="lazy" draggable="false"></button>`).join("")}</div>
+    <div class="ewords">${EMOTES.map((e) => `<button class="${isEmoji(e) ? "emo" : "word"}" data-emote="${esc(e)}" role="menuitem" ${seat >= 0 ? "" : "disabled"}>${esc(e)}</button>`).join("")}</div>
+    ${seat < 0 ? '<p class="hint">Эмоции — только для игроков за столом</p>' : ""}
+  </div>`;
   d.hidden = false;
   d.innerHTML = `${ui.chatOpen && !sideChat ? `<div class="dock-chat">${chatHTML(s, myIndex())}</div>` : ""}
-    ${ui.emoteOpen ? `<div class="panel emopick" role="menu" aria-label="Эмоции">${EMOTES.map((e) => `<button data-emote="${esc(e)}" role="menuitem" ${seat >= 0 ? "" : "disabled"}>${esc(e)}</button>`).join("")}${seat < 0 ? '<p class="hint">Эмоции — только для игроков за столом</p>' : ""}</div>` : ""}
+    ${picker}
     <div class="dock-btns">
       <button class="dbtn" data-a="sound" title="${soundOn() ? "Выключить звук" : "Включить звук"}" aria-label="${soundOn() ? "Выключить звук" : "Включить звук"}">${soundOn() ? "🔊" : "🔇"}</button>
       <button class="dbtn ${ui.emoteOpen ? "on" : ""}" data-a="emotes" title="Эмоции и стикеры" aria-label="Эмоции и стикеры" aria-expanded="${!!ui.emoteOpen}">😊</button>
@@ -1239,7 +1251,7 @@ document.addEventListener("click", async (ev) => {
   if (d.chatch) { ui.chatCh = d.chatch; render(); return $("chatin")?.focus(); }
   if (d.a === "sound") { store.set("zh.sound", soundOn() ? "off" : "on"); if (soundOn()) sfx("pop"); return render(); }
   if (d.a === "emotes") { ui.emoteOpen = !ui.emoteOpen; return render(); }
-  if (d.emote) { ui.emoteOpen = false; send({ t: "emote", e: d.emote }); return render(); }
+  if (d.emote) return send({ t: "emote", e: d.emote });
   if (d.a === "chattoggle") {
     ui.chatOpen = !ui.chatOpen;
     ui.chatSeen = Math.max(ui.chatSeen || 0, ...chatLog.map((m) => m.n));
@@ -1333,6 +1345,13 @@ document.addEventListener("click", async (ev) => {
 // Несохранённое имя переживает перерисовку, даже если фокус ушёл на другую кнопку.
 // Клик по затемнению вокруг окна входа закрывает его.
 document.addEventListener("click", (ev) => { if (ev.target.id === "modal") { ui.auth = null; render(); } });
+// Окно эмоций закрывается только кликом мимо него, а не выбором стикера.
+document.addEventListener("click", (ev) => {
+  if (!ui.emoteOpen) return;
+  if (ev.target.closest?.(".emopick") || ev.target.closest?.('[data-a="emotes"]')) return;
+  ui.emoteOpen = false;
+  render();
+});
 const AUTH_FIELDS = { "au-login": "login", "au-pass": "password", "au-name": "name" };
 document.addEventListener("input", (ev) => {
   if (ev.target.id === "myname") ui.nameDraft = ev.target.value;

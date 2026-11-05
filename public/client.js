@@ -14,14 +14,14 @@ if (!myId) {
 let myName = store.get("zh.name") || "";
 // Аккаунт: токен сессии хранится в браузере, account — профиль от сервера (логин, имя, рейтинг).
 // Профиль запоминаем в браузере, чтобы после перезагрузки сразу показать его, а не мигнуть кнопкой «Войти».
-let token = store.get("zh.token") || "", account = null, tops = [];
+let token = store.get("zh.token") || "", account = null, tops = { all: [] };
 if (token) try { account = JSON.parse(store.get("zh.account")); } catch {}
 
 let ws = null, connected = false, retry = 0, build = null;
 let games = [], game = null, currentCode = null;
 // gk — какую игру создаём из лобби: «Жайлоо», «Кочёвка» или «Мухтар»; n — тайл, который игрок примеряет на поле «Кочёвки»;
 // mk — карта, режим и цель, которые игрок выбрал в «Мухтаре».
-let ui = { gk: ["nomad", "mukhtar", "bunker", "mafia"].includes(store.get("zh.gk")) ? store.get("zh.gk") : "zhailoo", mk: null, n: null, nr: 0, auth: null, authForm: { login: "", password: "", name: "" }, summaryHidden: false, mode: null, panel: null, robberHex: null, disc: emptyRes(), give: emptyRes(), get: emptyRes(), bg: "wood", bt: "brick", yopA: "wood", yopB: "ore", mono: "grain", quick: false, quickSent: 0 };
+let ui = { gk: ["nomad", "mukhtar", "bunker", "mafia", "durak"].includes(store.get("zh.gk")) ? store.get("zh.gk") : "zhailoo", topGame: ["all", "zhailoo", "nomad", "mukhtar", "bunker", "mafia", "durak"].includes(store.get("zh.topgame")) ? store.get("zh.topgame") : "all", mk: null, n: null, nr: 0, auth: null, authForm: { login: "", password: "", name: "" }, summaryHidden: false, mode: null, panel: null, robberHex: null, disc: emptyRes(), give: emptyRes(), get: emptyRes(), bg: "wood", bt: "brick", yopA: "wood", yopB: "ore", mono: "grain", quick: false, quickSent: 0 };
 let toastTimer = null;
 // Чат открытой партии: история приходит при открытии, дальше — по одному сообщению.
 let chatLog = [];
@@ -92,9 +92,10 @@ function connect() {
       render();
     }
     else if (m.t === "top") {
-      tops = m.top;
-      const mine = account && tops.find((u) => u.login === account.login);
-      if (mine) setAccount({ ...account, ...mine });
+      tops = m.top || { all: [] };
+      const mine = account && (tops.all || []).find((u) => u.login === account.login);
+      if (m.me) setAccount(m.me);
+      else if (mine) setAccount({ ...account, ...mine });
       render();
     }
     else if (m.t === "opened") { currentCode = m.code; store.set("zh.game", m.code); if (location.hash !== "#" + m.code) history.replaceState(null, "", "#" + m.code); }
@@ -109,6 +110,7 @@ function connect() {
       else if (game.game === "mukhtar") mukhtarNotice(old, game);
       else if (game.game === "bunker") bunkerNotice(old, game);
       else if (game.game === "mafia") mafNotice(old, game);
+      else if (game.game === "durak") durakNotice(old, game);
       else noticeChanges(old, game);
       if (game.phase !== "discard") ui.disc = emptyRes();
       if (game.phase !== "main" || game.cur !== myIndex()) ui.mode = null;
@@ -263,10 +265,11 @@ function renderView() {
   document.body.classList.toggle("nomad", !!game && game.game === "nomad" && game.status !== "lobby");
   document.body.classList.toggle("mukhtar", !!game && game.game === "mukhtar" && game.status !== "lobby");
   document.body.classList.toggle("bunker", !!game && (game.game === "bunker" || game.game === "mafia") && game.status !== "lobby");
+  document.body.classList.toggle("durak", !!game && game.game === "durak" && game.status !== "lobby");
   if (!game || game.game !== "mafia" || game.status !== "play") document.body.classList.remove("fnight");
   const me = $("me");
   me.innerHTML = account
-    ? `${ava(account.name, "#f2b53a", "sm")}<span>${esc(account.name)}</span><span class="rating" title="Рейтинг — растёт за победы, падает за поражения">${account.rating}</span><button class="btn ghost small" data-a="logout" title="Выйти из аккаунта">${ICON("exit")}<span class="tl">Выйти</span></button>`
+    ? `${ava(account.name, "#f2b53a", "sm")}<span>${esc(account.name)}</span><span class="rating" title="Общий рейтинг — растёт за победы, падает за поражения">${account.rating}</span><button class="btn ghost small" data-a="logout" title="Выйти из аккаунта">${ICON("exit")}<span class="tl">Выйти</span></button>`
     : `${myName ? `${ava(myName, "#f2b53a", "sm")}<span class="guest">${esc(myName)}</span>` : ""}<button class="btn small" data-a="authopen">Войти</button>`;
   renderAuth();
   if (!game) return currentCode ? renderLoading() : renderLobby();
@@ -306,11 +309,22 @@ function submitAuth() {
 }
 
 // --- рейтинг ---
+// Общий рейтинг — по всем партиям; ниже вкладки с отдельным Эло для каждой игры.
+function topGameName() { return ui.topGame === "all" ? "" : GKIND[ui.topGame]?.name || ""; }
+function myTopRating() {
+  if (!account) return null;
+  return ui.topGame === "all" ? account.rating : account.stats?.[ui.topGame]?.rating ?? 1000;
+}
 function topHTML() {
-  if (!tops.length) return `<p class="empty">Пока пусто: доиграйте партию с аккаунтом — и вы первым попадёте в таблицу.</p>`;
-  return `<div class="tablewrap"><table class="toptable"><thead><tr><th>#</th><th>Игрок</th><th title="Рейтинг Эло: старт 1000">Рейтинг</th><th>Партий</th><th>Побед</th><th title="Среднее число очков за партию">Ср. очки</th></tr></thead><tbody>
-    ${tops.map((u, i) => `<tr class="${account && u.login === account.login ? "mine" : ""}"><td class="pl-n">${i < 3 ? `<span class="medal m${i + 1}">${i + 1}</span>` : i + 1}</td><td><span class="who2">${ava(u.name, COLORS[i % COLORS.length], "sm")}<span>${esc(u.name)}<small>@${esc(u.login)}</small></span></span></td><td class="tn"><b>${u.rating}</b></td><td class="tn">${u.games}</td><td class="tn">${u.wins} <small>${Math.round((u.wins / u.games) * 100)}%</small></td><td class="tn">${u.avgVp}</td></tr>`).join("")}
+  const list = tops[ui.topGame] || [], where = topGameName();
+  if (!list.length) return `<p class="empty">Пока пусто${where ? ` в игре «${where}»` : ""}: доиграйте партию с аккаунтом — и вы первым попадёте в таблицу.</p>`;
+  return `<div class="tablewrap"><table class="toptable"><thead><tr><th>#</th><th>Игрок</th><th title="Рейтинг Эло${where ? ` в игре «${where}»` : ""}: старт 1000">Рейтинг</th><th>Партий</th><th>Побед</th><th title="Среднее число очков за партию">Ср. очки</th></tr></thead><tbody>
+    ${list.map((u, i) => `<tr class="${account && u.login === account.login ? "mine" : ""}"><td class="pl-n">${i < 3 ? `<span class="medal m${i + 1}">${i + 1}</span>` : i + 1}</td><td><span class="who2">${ava(u.name, COLORS[i % COLORS.length], "sm")}<span>${esc(u.name)}<small>@${esc(u.login)}</small></span></span></td><td class="tn"><b>${u.rating}</b></td><td class="tn">${u.games}</td><td class="tn">${u.wins} <small>${Math.round((u.wins / u.games) * 100)}%</small></td><td class="tn">${u.avgVp}</td></tr>`).join("")}
   </tbody></table></div>`;
+}
+function topTabsHTML() {
+  const tabs = [["all", "Общий"], ...Object.entries(GKIND).map(([k, v]) => [k, v.name])];
+  return `<div class="rtabs" role="tablist" aria-label="Рейтинг по играм">${tabs.map(([k, name]) => `<button role="tab" aria-selected="${ui.topGame === k}" class="${ui.topGame === k ? "on" : ""}" data-topgame="${k}">${esc(name)}</button>`).join("")}</div>`;
 }
 
 // --- чат партии ---
@@ -376,6 +390,7 @@ function noise(at, len, vol = 0.08) {
 const SOUNDS = {
   turn: () => { tone(660, 0, 0.16); tone(880, 0.13, 0.28); },
   chat: () => tone(1250, 0, 0.07, "triangle", 0.05),
+  card: () => noise(0, 0.05, 0.16),
   pop: () => tone(420, 0, 0.12, "sine", 0.1, 900),
   dice: () => { for (let k = 0; k < 4; k++) noise(k * 0.07, 0.05, 0.12); },
   vote: () => { tone(520, 0, 0.12, "square", 0.05); tone(520, 0.18, 0.12, "square", 0.05); },
@@ -465,6 +480,7 @@ const GKIND = {
   mukhtar: { name: "Мухтар", sub: "погоня и предательство, 2–6", rules: () => MUKHTAR },
   bunker: { name: "Бункер", sub: "спор и голосование, 4–12", rules: () => BUNKER },
   mafia: { name: "Мафия", sub: "роли, ночь и голосование, 5–12", rules: () => MAFIA },
+  durak: { name: "Дурак", sub: "подкидной и переводной, 2–6", rules: () => DURAK },
 };
 const MSTEPS = [
   "Вы — волк из стаи, которая утащила ягнят из аила. Стая бежит по горной тропе к развилке, за ней гонится пёс Мухтар. От развилки тропы ведут к нескольким пещерам.",
@@ -504,8 +520,9 @@ function renderLobby() {
     ${gopt("nomad", "Кочёвка", "тайлы, чабаны, сезоны", `<span class="gart tiles">${nomad ? ["capT", "ail2o", "kurgan", "curveH"].map((id, i) => nTileSVG(tileOf(id), i % 4)).join("") : ICON("grid")}</span>`)}
     ${gopt("mukhtar", "Мухтар", "погоня и предательство", `<span class="gart mart-dog"><svg viewBox="-.3 -.3 .6 .6" aria-hidden="true"><circle r=".29" fill="#3b2a1b"/><g transform="scale(1.35)">${mDogHead()}</g></svg></span>`)}
     ${gopt("bunker", "Бункер", "спор, тайные карты, голосование", `<span class="gart bart">${ICON("users")}</span>`)}
-    ${gopt("mafia", "Мафия", "роли, ночь, голосование", `<span class="gart fart" aria-hidden="true">🎩</span>`)}</div>`;
-  const mukhtar = ui.gk === "mukhtar", bunker = ui.gk === "bunker", mafia = ui.gk === "mafia";
+    ${gopt("mafia", "Мафия", "роли, ночь, голосование", `<span class="gart fart" aria-hidden="true">🎩</span>`)}
+    ${gopt("durak", "Дурак", "подкидной и переводной", `<span class="gart fart" aria-hidden="true">🃏</span>`)}</div>`;
+  const mukhtar = ui.gk === "mukhtar", bunker = ui.gk === "bunker", mafia = ui.gk === "mafia", durak = ui.gk === "durak";
   const steps = [
     "Поле — 19, 37 или 61 участок пастбищ: размер карты выбирает создатель комнаты. Каждый даёт свой ресурс: лес, глину, шерсть, зерно или руду; степь не даёт ничего.",
     "В начале каждый ставит по две юрты с тропой. Вторая юрта сразу приносит ресурсы соседних участков.",
@@ -518,7 +535,8 @@ function renderLobby() {
   $("view").innerHTML = `
     <section class="hero" id="sec-play">${heroBg()}
       <div class="hero-in">
-        ${mafia ? `<h1>Город засыпает, <em>просыпается мафия</em></h1>
+        ${durak ? `<h1>Главное — не остаться <em>в дураках</em></h1>
+        <p class="lead">Подкидной или переводной, колода на 36 или 52 карты. 2–6 игроков, друзья по ссылке или боты трёх уровней.</p>` : mafia ? `<h1>Город засыпает, <em>просыпается мафия</em></h1>
         <p class="lead">Мафия, шериф, доктор и мирные жители. Ведущего не нужно — ночи, речи и голосование ведёт сайт. 5–12 игроков, лучше с друзьями по ссылке.</p>` : bunker ? `<h1>Мест в бункере хватит <em>только половине</em></h1>
         <p class="lead">Открывайте карты персонажа, спорьте в чате и голосуйте, кого не пустить. 4–12 игроков, лучше всего с друзьями по ссылке и голосом в Discord.</p>` : mukhtar ? `<h1>Волки, ягнята и пёс <em>Мухтар</em> на горной тропе</h1>
         <p class="lead">Бегите к пещерам вместе со стаей, но помните: мест в них на всех не хватит. 2–6 игроков, друзья по ссылке или боты.</p>` : nomad ? `<h1>Аилы, тропы и чабаны на <em>летних пастбищах</em></h1>
@@ -545,12 +563,16 @@ function renderLobby() {
     </section>
     <section class="sec" id="sec-top">
       <h2>Рейтинг</h2>
-      <div class="panel rooms"><div class="rooms-h"><h3>Лучшие игроки</h3>${account ? `<span class="hint">Ваш рейтинг: <b>${account.rating}</b></span>` : `<button class="btn small blue" data-a="authopen">Войти, чтобы попасть в рейтинг</button>`}</div>${topHTML()}</div>
+      <div class="panel rooms">
+        <div class="rooms-h"><h3>${ui.topGame === "all" ? "Лучшие игроки" : `Лучшие в игре «${esc(topGameName())}»`}</h3>${account ? `<span class="hint">Ваш рейтинг${ui.topGame === "all" ? "" : " в игре"}: <b>${myTopRating()}</b></span>` : `<button class="btn small blue" data-a="authopen">Войти, чтобы попасть в рейтинг</button>`}</div>
+        ${topTabsHTML()}
+        ${topHTML()}
+      </div>
     </section>
     <section class="sec" id="sec-rules">
-      <h2>Как играть ${mafia ? "в «Мафию»" : bunker ? "в «Бункер»" : mukhtar ? "в «Мухтара»" : nomad ? "в «Кочёвку»" : "в «Жайлоо»"}</h2>
-      <div class="steps">${(mafia ? MAFSTEPS : bunker ? BSTEPS : mukhtar ? MSTEPS : nomad ? nsteps : steps).map((t, i) => `<div class="panel"><span class="tn">${i + 1}</span><span>${t}</span></div>`).join("")}</div>
-      ${mafia ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${mafRulesHTML()}</div>` : bunker ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${bRulesHTML()}</div>` : mukhtar ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${mRulesHTML()}</div>` : nomad ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${nRulesHTML()}</div>` : `<div class="costs">${costs.map(([ic, n, c]) => `<div class="panel">${ICON(ic)}<span><b>${n}</b>${costHTML(c)}</span></div>`).join("")}</div>`}
+      <h2>Как играть ${durak ? "в «Дурака»" : mafia ? "в «Мафию»" : bunker ? "в «Бункер»" : mukhtar ? "в «Мухтара»" : nomad ? "в «Кочёвку»" : "в «Жайлоо»"}</h2>
+      <div class="steps">${(durak ? DKSTEPS : mafia ? MAFSTEPS : bunker ? BSTEPS : mukhtar ? MSTEPS : nomad ? nsteps : steps).map((t, i) => `<div class="panel"><span class="tn">${i + 1}</span><span>${t}</span></div>`).join("")}</div>
+      ${durak ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${dkRulesHTML()}</div>` : mafia ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${mafRulesHTML()}</div>` : bunker ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${bRulesHTML()}</div>` : mukhtar ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${mRulesHTML()}</div>` : nomad ? `<h3 class="nrules-h">Подробные правила</h3><div class="panel nrules-page">${nRulesHTML()}</div>` : `<div class="costs">${costs.map(([ic, n, c]) => `<div class="panel">${ICON(ic)}<span><b>${n}</b>${costHTML(c)}</span></div>`).join("")}</div>`}
     </section>
     <p class="foot">Жайлоо — игра для своих. Играть можно и без аккаунта: гостя узнают по этому браузеру. Аккаунт нужен для рейтинга.</p>`;
 }
@@ -562,16 +584,16 @@ function mapThumb(R) {
 }
 
 function renderRoom() {
-  const s = game, me = myIndex(), host = s.host === myId, nomad = s.game === "nomad", mukhtar = s.game === "mukhtar", bunker = s.game === "bunker", mafia = s.game === "mafia";
+  const s = game, me = myIndex(), host = s.host === myId, nomad = s.game === "nomad", mukhtar = s.game === "mukhtar", bunker = s.game === "bunker", mafia = s.game === "mafia", durak = s.game === "durak";
   const K = (GKIND[s.game] || GKIND.zhailoo).rules(), maxP = K.MAX_PLAYERS, colors = K.COLORS, gmods = K.MODS;
-  const R = mapRadius(s), cfg = BOARD[R], tooMany = !nomad && !mukhtar && !bunker && !mafia && s.players.length > cfg.maxPlayers;
+  const R = mapRadius(s), cfg = BOARD[R], tooMany = !nomad && !mukhtar && !bunker && !mafia && !durak && s.players.length > cfg.maxPlayers;
   const autoR = mapRadius({ players: s.players });
   const maps = MAP_SIZES.map((k) => {
     const sel = (s.mapSize || "auto") === k, r = k === "auto" ? autoR : k;
     const sub = k === "auto" ? `сейчас ${BOARD[autoR].name.toLowerCase()}` : `${gOf({ size: k }).hexes.length} участков · до ${BOARD[k].maxPlayers}`;
     return `<button class="mapopt ${sel ? "on" : ""}" data-map="${k}" aria-pressed="${sel}" ${host ? "" : "disabled"}>${mapThumb(r)}<b>${k === "auto" ? "Авто" : BOARD[k].name}</b><span>${sub}</span></button>`;
   }).join("");
-  const timers = (mafia ? MAFIA.TURN_TIMES : bunker ? BUNKER.TURN_TIMES : mukhtar ? MUKHTAR.TURN_TIMES : TURN_TIMES).map((t) => {
+  const timers = (durak ? DURAK.TURN_TIMES : mafia ? MAFIA.TURN_TIMES : bunker ? BUNKER.TURN_TIMES : mukhtar ? MUKHTAR.TURN_TIMES : TURN_TIMES).map((t) => {
     const sel = (s.turnTime ?? 0) === t;
     return `<button class="topt ${sel ? "on" : ""}" data-timer="${t}" aria-pressed="${sel}" ${host ? "" : "disabled"}>${t ? (t < 120 ? `${t} с` : `${t / 60} мин`) : "Без таймера"}</button>`;
   }).join("");
@@ -597,7 +619,7 @@ function renderRoom() {
     return `<button class="modopt ${on ? "on" : ""}" data-mod="${k}" aria-pressed="${on}" ${host ? "" : "disabled"}><span class="tick" aria-hidden="true">${on ? "✓" : ""}</span><span><b>${m.name}</b>${m.text}</span></button>`;
   }).join("");
   const helperList = !nomad && mod(s, "helpers") ? `<details class="hlist"><summary>Какие бывают помощники</summary>${Object.values(HELPERS).map((h) => `<p><b>${h.name}</b> — ${h.text}</p>`).join("")}</details>` : "";
-  document.title = `${mafia ? "Мафия" : bunker ? "Бункер" : mukhtar ? "Мухтар" : nomad ? "Кочёвка" : "Игра"} ${s.code} — Жайлоо`;
+  document.title = `${durak ? "Дурак" : mafia ? "Мафия" : bunker ? "Бункер" : mukhtar ? "Мухтар" : nomad ? "Кочёвка" : "Игра"} ${s.code} — Жайлоо`;
   document.body.classList.remove("ingame");
   const link = `${location.origin}${location.pathname}#${s.code}`;
   // Сложность бота: три кнопки-ступеньки, видны только создателю.
@@ -620,15 +642,16 @@ function renderRoom() {
       <p class="hint">До ${maxP} игроков; пустые места можно отдать ботам.${nomad || mukhtar ? " Цвета фигурок раздаются по порядку хода." : ""}${mukhtar ? " Интереснее всего вчетвером и больше." : ""}</p>
       <h3>Игра</h3>
       <div class="maps kinds">${kinds}</div>
-      ${bunker || mafia ? "" : mukhtar ? `<h3>Фора волков</h3><div class="topts">${heads}</div>` : nomad ? `<h3>Цель</h3><div class="topts">${targets}</div>` : `<h3>Размер карты</h3>
+      ${bunker || mafia || durak ? "" : mukhtar ? `<h3>Фора волков</h3><div class="topts">${heads}</div>` : nomad ? `<h3>Цель</h3><div class="topts">${targets}</div>` : `<h3>Размер карты</h3>
       <div class="maps">${maps}</div>`}
       <h3>${bunker || mafia ? "Время на речь" : "Таймер хода"}</h3>
       <div class="topts">${timers}</div>
       ${bunker ? `<h3>Обсуждение перед голосованием</h3><div class="topts">${talks}</div>` : ""}
       ${mods ? `<h3>Дополнения</h3>
       <div class="mods">${mods}</div>${helperList}` : ""}
+      ${durak ? `<p class="hint">${host ? "" : "Игру, таймер и дополнения выбирает создатель комнаты. "}Таймер даётся на каждую карту на столе. Время вышло: атакующий походит младшей картой, отбивающийся возьмёт, остальные спасуют.</p>` : ""}
       ${mafia ? `<p class="hint">${host ? "" : "Игру, время и дополнения выбирает создатель комнаты. "}Мафиози: 1 при 5 игроках, 2 при 6–8, 3 при 9–12; всегда есть шериф и доктор. На ночь даётся ${MAFIA.NIGHT_TIME} с, на голос — ${MAFIA.VOTE_TIME} с.</p>` : ""}
-      ${bunker ? `<p class="hint">${host ? "" : "Игру и время выбирает создатель комнаты. "}Мест в бункере — половина от числа игроков. Без таймера речи игрок сам передаёт слово. На голос даётся ${BUNKER.VOTE_TIME} с.</p>` : mukhtar ? `<p class="hint">${host ? "" : "Игру, фору, таймер и дополнения выбирает создатель комнаты. "}Фора — на сколько клеток волки опережают Мухтара на старте. Время хода вышло — карту за игрока сыграет бот.</p>` : nomad ? `<p class="hint">${host ? "" : "Игру, цель, таймер и дополнения выбирает создатель комнаты. "}Время хода вышло — тайл за игрока положит бот. Дополнения можно сочетать.</p>` : `<p class="hint">${host ? "" : "Карту, таймер и дополнения выбирает создатель комнаты. "}Кубики бросаются сами через ${TIMER.roll} с. С таймером на сброс карт даётся ${TIMER.discard} с, каждое действие в ход добавляет ${TIMER.bonus} с. Время вышло — ход доигрывается автоматически.</p>`}
+      ${mafia || durak ? "" : bunker ? `<p class="hint">${host ? "" : "Игру и время выбирает создатель комнаты. "}Мест в бункере — половина от числа игроков. Без таймера речи игрок сам передаёт слово. На голос даётся ${BUNKER.VOTE_TIME} с.</p>` : mukhtar ? `<p class="hint">${host ? "" : "Игру, фору, таймер и дополнения выбирает создатель комнаты. "}Фора — на сколько клеток волки опережают Мухтара на старте. Время хода вышло — карту за игрока сыграет бот.</p>` : nomad ? `<p class="hint">${host ? "" : "Игру, цель, таймер и дополнения выбирает создатель комнаты. "}Время хода вышло — тайл за игрока положит бот. Дополнения можно сочетать.</p>` : `<p class="hint">${host ? "" : "Карту, таймер и дополнения выбирает создатель комнаты. "}Кубики бросаются сами через ${TIMER.roll} с. С таймером на сброс карт даётся ${TIMER.discard} с, каждое действие в ход добавляет ${TIMER.bonus} с. Время вышло — ход доигрывается автоматически.</p>`}
       ${tooMany ? `<p class="warn">${cfg.name} карта рассчитана максимум на ${cfg.maxPlayers} игроков — выберите карту побольше или уберите лишних.</p>` : ""}
       ${me < 0 ? `<button class="btn green big" data-a="join" ${s.players.length >= maxP || !myName ? "disabled" : ""}>Сесть за стол</button>` : ""}
       ${me < 0 && !myName ? `<p class="hint">Чтобы сесть за стол, укажите имя слева.</p>` : ""}
@@ -826,6 +849,7 @@ function renderGame() {
   if (game.game === "mukhtar") return renderMukhtar();
   if (game.game === "bunker") return renderBunker();
   if (game.game === "mafia") return renderMafia();
+  if (game.game === "durak") return renderDurak();
   document.body.classList.add("ingame");
   const s = game, me = myIndex(), P = s.players[me], live = s.status === "play" && !s.paused, mine = me >= 0 && me === s.cur && live;
   const cur = s.players[s.cur];
@@ -1023,7 +1047,7 @@ function summaryHTML(s, me) {
   const my = me >= 0 && s.ratings?.[me];
   return `<div class="over sum"><div class="panel">
     <div class="sum-h">${ava(nm(s.winner), W.color)}<div><span class="w">${s.winner === me ? "Вы победили!" : `${esc(nm(s.winner))} побеждает!`}</span><span class="muted">${info}</span></div></div>
-    ${my ? `<p class="myrate">Ваш рейтинг: <b>${my.before + my.delta}</b> <b class="${my.delta >= 0 ? "up" : "down"}">${my.delta >= 0 ? "+" : ""}${my.delta}</b></p>` : me >= 0 && !account ? `<p class="hint">Партия не попала в рейтинг: <button class="link" data-a="authopen">войдите или зарегистрируйтесь</button>, чтобы следующие считались.</p>` : ""}
+    ${my ? `<p class="myrate">Ваш рейтинг в игре: <b>${my.before + my.delta}</b> <b class="${my.delta >= 0 ? "up" : "down"}">${my.delta >= 0 ? "+" : ""}${my.delta}</b></p>` : me >= 0 && !account ? `<p class="hint">Партия не попала в рейтинг: <button class="link" data-a="authopen">войдите или зарегистрируйтесь</button>, чтобы следующие считались.</p>` : ""}
     ${table}
     ${awards ? `<div class="awards">${awards}</div>` : ""}
     ${dice}
@@ -1245,6 +1269,7 @@ document.addEventListener("click", async (ev) => {
   if (d.a === "hidesummary") { ui.summaryHidden = true; return render(); }
   if (d.a === "theme") return setTheme(theme() === "dark" ? "light" : "dark", true);
   if (d.gk) { ui.gk = d.gk; store.set("zh.gk", d.gk); return render(); }
+  if (d.topgame) { ui.topGame = d.topgame; store.set("zh.topgame", d.topgame); return render(); }
   if (d.setgame) return act({ type: "setGame", game: d.setgame });
   if (d.btalk !== undefined) return act({ type: "setTalk", seconds: +d.btalk });
   if (d.a === "chatsend") return sendChat();

@@ -9,6 +9,7 @@ const N = require("./shared/nomad.js");
 const M = require("./shared/mukhtar.js");
 const B = require("./shared/bunker.js");
 const F = require("./shared/mafia.js");
+const K = require("./shared/durak.js");
 const { STICKERS } = require("./shared/stickers.js");
 const db = require("./db.js");
 
@@ -36,6 +37,8 @@ const STATIC = {
   "/bunker-client.js": ["public/bunker-client.js", "text/javascript; charset=utf-8"],
   "/mafia.js": ["shared/mafia.js", "text/javascript; charset=utf-8"],
   "/mafia-client.js": ["public/mafia-client.js", "text/javascript; charset=utf-8"],
+  "/durak.js": ["shared/durak.js", "text/javascript; charset=utf-8"],
+  "/durak-client.js": ["public/durak-client.js", "text/javascript; charset=utf-8"],
   "/stickers.js": ["shared/stickers.js", "text/javascript; charset=utf-8"],
   "/favicon.svg": ["public/favicon.svg", "image/svg+xml"],
 };
@@ -45,7 +48,8 @@ for (const s of STICKERS) STATIC[`/static/${s.id}.jpeg`] = [`static/${s.id}.jpeg
 const BUILD = crypto.createHash("sha256").update(Object.values(STATIC).map(([f]) => fs.readFileSync(path.join(__dirname, f))).join("\0")).digest("hex").slice(0, 12);
 
 // У каждой игры свой модуль правил: «Жайлоо» (кубики), «Кочёвка» (тайлы), «Мухтар» (погоня) или «Бункер» (спор и голосование).
-const GAMES = { zhailoo: L, nomad: N, mukhtar: M, bunker: B, mafia: F };
+const GAMES = { zhailoo: L, nomad: N, mukhtar: M, bunker: B, mafia: F, durak: K };
+const TOP_GAMES = Object.keys(GAMES);
 const CHAT_MAX = 150, CHAT_LEN = 300, CHAT_GAP_MS = 700;
 // Игрок, у которого нет открытой вкладки с партией дольше этого, заменяется ботом — если в партии остался кто-то из людей.
 // Вернётся — место отдаётся ему само.
@@ -112,6 +116,7 @@ function viewFor(game, viewerId) {
   if (game.game === "mukhtar") return mukhtarView(game, viewerId);
   if (game.game === "bunker") return withTimer(B.view(game, viewerId), game);
   if (game.game === "mafia") return withTimer(F.view(game, viewerId), game);
+  if (game.game === "durak") return withTimer(K.view(game, viewerId), game);
   const v = structuredClone(game);
   const me = v.players.findIndex((p) => p.id === viewerId);
   for (const k in v.steals) if (me !== v.steals[k].t && me !== v.steals[k].v) delete v.steals[k].r;
@@ -392,8 +397,8 @@ function handle(ws, msg) {
         ws.playerId = byPid.has(msg.id) ? crypto.randomUUID() : msg.id;
         ws.name = cleanName(msg.name);
       }
-      send(ws, { t: "welcome", id: ws.playerId, user: u ? pub(u) : null, expired: !!msg.token && !u, build: BUILD });
-      send(ws, { t: "top", top: top() });
+      send(ws, { t: "welcome", id: ws.playerId, user: u ? priv(u) : null, expired: !!msg.token && !u, build: BUILD });
+      send(ws, { t: "top", top: tops() });
       send(ws, { t: "games", games: [...games.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(summary) });
       return;
     }
@@ -423,7 +428,7 @@ function handle(ws, msg) {
         send(ws, { t: "error", message: "Не удалось войти, попробуйте ещё раз" });
       });
     case "top":
-      return send(ws, { t: "top", top: top() });
+      return send(ws, { t: "top", top: tops() });
     case "create": {
       if (!ws.playerId) return;
       const g = (GAMES[msg.game] || L).newGame(genCode(), ws.playerId);
@@ -547,6 +552,7 @@ const scrypt = promisify(crypto.scrypt);
 const sha = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
 const LOGIN_RE = /^[a-zA-Z0-9_]{3,20}$/;
 const pub = (u) => ({ login: u.login, name: u.name, rating: u.rating, games: u.games, wins: u.wins });
+const priv = (u) => ({ ...pub(u), stats: u.stats || {} });
 
 function indexUser(u) {
   users.set(u.id, u);
@@ -596,7 +602,7 @@ async function auth(ws, msg) {
     if (byLogin.has(login.toLowerCase())) return send(ws, { t: "error", message: "Такой логин уже занят" });
     // Гость регистрируется — его текущие партии остаются за ним: идентификатор игрока переходит в аккаунт.
     const pid = ws.playerId && !byPid.has(ws.playerId) ? ws.playerId : crypto.randomUUID();
-    u = { id: crypto.randomUUID(), login, name, salt, hash, pid, createdAt: Date.now(), rating: START_RATING, games: 0, wins: 0, vpSum: 0 };
+    u = { id: crypto.randomUUID(), login, name, salt, hash, pid, createdAt: Date.now(), rating: START_RATING, games: 0, wins: 0, vpSum: 0, stats: {} };
     indexUser(u);
     persist("users", u.id, u);
   } else {
@@ -608,43 +614,66 @@ async function auth(ws, msg) {
     }
   }
   signIn(ws, u);
-  send(ws, { t: "auth", user: pub(u), token: newSession(u), id: u.pid });
+  send(ws, { t: "auth", user: priv(u), token: newSession(u), id: u.pid });
   send(ws, { t: "games", games: [...games.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(summary) });
 }
 
 // --- рейтинг ---
 // Эло по всем парам игроков партии: выше место — победа в паре. Боты и гости — соперники с постоянным рейтингом.
 // Аккаунт, отдавший место боту, получает результат своего места.
-function rate(g) {
-  g.rated = true;
-  const res = R(g).results(g), n = res.length;
-  const seats = res.map((r) => {
-    const p = g.players[r.i], u = byPid.get(p.bot ? p.was : p.id);
-    return { r, u, rating: u ? u.rating : p.bot && !p.was ? BOT_RATING[p.level || "medium"] : START_RATING };
-  });
-  g.ratings = {};
+// Рейтинг ведётся отдельно по каждой игре и дополнительно общий — по всем партиям сразу.
+const newStat = () => ({ rating: START_RATING, games: 0, wins: 0, vpSum: 0 });
+function gameStats(u, game) {
+  if (!u.stats || typeof u.stats !== "object") u.stats = {};
+  if (!u.stats[game]) u.stats[game] = newStat();
+  return u.stats[game];
+}
+function eloDeltas(seats, ratingOf) {
+  const out = new Map(), n = seats.length;
   for (const a of seats) {
     if (!a.u) continue;
     let d = 0;
     for (const b of seats) {
       if (b === a) continue;
       const score = a.r.place < b.r.place ? 1 : a.r.place > b.r.place ? 0 : 0.5;
-      d += score - 1 / (1 + 10 ** ((b.rating - a.rating) / 400));
+      d += score - 1 / (1 + 10 ** ((ratingOf(b) - ratingOf(a)) / 400));
     }
-    a.delta = Math.round((ELO_K / (n - 1)) * d);
+    out.set(a, Math.round((ELO_K / (n - 1)) * d));
   }
+  return out;
+}
+function rate(g) {
+  g.rated = true;
+  const game = g.game && GAMES[g.game] ? g.game : "zhailoo";
+  const res = R(g).results(g);
+  const seats = res.map((r) => {
+    const p = g.players[r.i], u = byPid.get(p.bot ? p.was : p.id);
+    return {
+      r, u,
+      rating: u ? u.rating : p.bot && !p.was ? BOT_RATING[p.level || "medium"] : START_RATING,
+      st: u ? gameStats(u, game) : null,
+    };
+  });
+  const overall = eloDeltas(seats, (x) => x.rating);
+  const byGame = eloDeltas(seats, (x) => (x.st ? x.st.rating : x.rating));
+  g.ratings = {};
   for (const a of seats) {
     if (!a.u) continue;
-    g.ratings[a.r.i] = { before: a.u.rating, delta: a.delta };
-    a.u.rating += a.delta;
+    const overallDelta = overall.get(a), gameDelta = byGame.get(a);
+    g.ratings[a.r.i] = { before: a.st.rating, delta: gameDelta, overallBefore: a.u.rating, overallDelta };
+    a.u.rating += overallDelta;
     a.u.games++;
     if (a.r.place === 1) a.u.wins++;
     a.u.vpSum += a.r.vp;
+    a.st.rating += gameDelta;
+    a.st.games++;
+    if (a.r.place === 1) a.st.wins++;
+    a.st.vpSum += a.r.vp;
     a.u.lastAt = Date.now();
     persist("users", a.u.id, a.u);
   }
   persist("results", g.code, {
-    code: g.code, startedAt: g.startedAt, endedAt: g.endedAt || Date.now(), size: g.size, turns: g.turnNo, mods: g.mods || {},
+    code: g.code, game, startedAt: g.startedAt, endedAt: g.endedAt || Date.now(), size: g.size, turns: g.turnNo, mods: g.mods || {},
     players: seats.map(({ r, u }) => {
       const p = g.players[r.i];
       return { name: p.bot ? p.name : g.names?.[p.id] || u?.name || `Игрок ${r.i + 1}`, uid: u?.id || null, bot: p.bot, place: r.place, vp: r.vp, delta: g.ratings[r.i]?.delta ?? null };
@@ -653,19 +682,34 @@ function rate(g) {
   if (Object.keys(g.ratings).length) broadcastTop();
 }
 
-function top() {
-  return [...users.values()]
-    .filter((u) => u.games > 0)
-    .sort((a, b) => b.rating - a.rating || b.wins - a.wins)
-    .slice(0, 50)
-    .map((u) => ({ ...pub(u), avgVp: Math.round((u.vpSum / u.games) * 10) / 10 }));
+function topFor(game) {
+  const rows = [];
+  for (const u of users.values()) {
+    const st = game === "all" ? u : u.stats?.[game];
+    if (!st || !(st.games > 0)) continue;
+    rows.push({
+      login: u.login, name: u.name, rating: st.rating, games: st.games, wins: st.wins,
+      avgVp: Math.round((st.vpSum / st.games) * 10) / 10,
+    });
+  }
+  return rows.sort((a, b) => b.rating - a.rating || b.wins - a.wins).slice(0, 50);
 }
+function tops() {
+  const out = { all: topFor("all") };
+  for (const game of TOP_GAMES) out[game] = topFor(game);
+  return out;
+}
+
 let topTimer = null;
 function broadcastTop() {
   clearTimeout(topTimer);
   topTimer = setTimeout(() => {
-    const list = top();
-    for (const c of clients) send(c, { t: "top", top: list });
+    const lists = tops();
+    // Каждому — свой профиль: после партии обновляются и общий рейтинг, и рейтинги по играм.
+    for (const c of clients) {
+      const u = c.userId ? users.get(c.userId) : null;
+      send(c, { t: "top", top: lists, me: u ? priv(u) : null });
+    }
   }, 100);
 }
 

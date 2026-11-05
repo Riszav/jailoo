@@ -130,7 +130,7 @@ function mafSummaryHTML(s, me) {
   }).join("");
   return `<div class="over sum"><div class="panel">
     <div class="sum-h"><span class="fbig ${town ? "town" : "mafia"}" aria-hidden="true">${town ? "🌅" : "🎩"}</span><div><span class="w">${town ? "Город победил!" : "Мафия захватила город!"}${me >= 0 ? (won ? " Вы в победителях" : " Вы проиграли") : ""}</span><span class="muted">${esc(info)}</span></div></div>
-    ${my ? `<p class="myrate">Ваш рейтинг: <b>${my.before + my.delta}</b> <b class="${my.delta >= 0 ? "up" : "down"}">${my.delta >= 0 ? "+" : ""}${my.delta}</b></p>` : me >= 0 && !account ? `<p class="hint">Партия не попала в рейтинг: <button class="link" data-a="authopen">войдите или зарегистрируйтесь</button>, чтобы следующие считались.</p>` : ""}
+    ${my ? `<p class="myrate">Ваш рейтинг в игре: <b>${my.before + my.delta}</b> <b class="${my.delta >= 0 ? "up" : "down"}">${my.delta >= 0 ? "+" : ""}${my.delta}</b></p>` : me >= 0 && !account ? `<p class="hint">Партия не попала в рейтинг: <button class="link" data-a="authopen">войдите или зарегистрируйтесь</button>, чтобы следующие считались.</p>` : ""}
     <div class="tablewrap"><table class="sumtable"><thead><tr><th>Игрок</th><th>Роль</th><th>Итог</th><th>Рейтинг</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="hint" style="margin:0">Чат мафии и чат мёртвых теперь открыты всем — загляните, кто что задумывал.</p>
     <div class="row"><button class="btn green" data-a="back">К списку партий</button>${rematchBtn(s)}<button class="btn" data-a="hidesummary">Посмотреть стол</button></div>

@@ -125,7 +125,7 @@ function connect() {
       else if (!chatLog.some((x) => x.n === m.m.n)) {
         chatLog = [...chatLog, m.m].slice(-150);
         if (game && m.m.i !== mySeat(game)) sfx("chat");
-        if (ui.chatOpen || game?.game === "bunker" || game?.game === "mafia") ui.chatSeen = m.m.n;
+        if (ui.chatOpen || ((game?.game === "bunker" || game?.game === "mafia") && (!isMobile() || ui.sideOpen))) ui.chatSeen = m.m.n;
       }
       if (game) render();
     }
@@ -446,11 +446,22 @@ function showEmote(i, e) {
 
 // --- угловая панель: чат, эмоции, звук ---
 // Есть в комнате и в партии. В «Бункере» чат и так сбоку, поэтому там у панели только эмоции и звук.
+// На телефоне и планшете партия умещается в экран: игроки и журнал уезжают в выдвижную панель, служебные кнопки — в меню.
+const MOBILE_MQ = matchMedia("(max-width:960px)");
+const isMobile = () => MOBILE_MQ.matches;
+MOBILE_MQ.addEventListener?.("change", () => { ui.sideOpen = false; ui.menuOpen = false; render(); });
 function renderDock() {
-  const d = $("dock"), s = game;
+  const d = $("dock"), s = game, playing = !!s && !!currentCode && s.status !== "lobby", phone = isMobile() && playing;
+  if (!phone) { ui.sideOpen = false; ui.menuOpen = false; }
+  document.body.classList.toggle("side-open", !!ui.sideOpen);
+  document.body.classList.toggle("menu-open", !!ui.menuOpen);
   if (!s || !currentCode) { d.hidden = true; d.innerHTML = ""; return; }
-  const seat = mySeat(s), sideChat = s.game === "bunker" || s.game === "mafia" || s.status === "lobby";
-  const unread = sideChat || ui.chatOpen ? 0 : chatLog.filter((m) => m.n > (ui.chatSeen || 0) && m.i !== seat).length;
+  // В «Бункере» и «Мафии» чат лежит в боковой колонке: на телефоне его открывает выдвижная панель.
+  const chatInSide = s.game === "bunker" || s.game === "mafia", sideChat = (chatInSide && !phone) || s.status === "lobby";
+  const seat = mySeat(s), chatShown = sideChat || ui.chatOpen || (chatInSide && ui.sideOpen);
+  const unread = chatShown ? 0 : chatLog.filter((m) => m.n > (ui.chatSeen || 0) && m.i !== seat).length;
+  const dbtn = (a, label, icon, on, extra = "", cls = "") => `<button class="dbtn ${on ? "on" : ""} ${cls}" data-a="${a}" title="${label}" aria-label="${label}" aria-expanded="${!!on}">${on ? "✕" : icon}${extra}</button>`;
+  const unreadTag = unread ? `<b class="dnum">${unread > 9 ? "9+" : unread}</b>` : "";
   const picker = !ui.emoteOpen ? "" : `<div class="panel emopick" role="menu" aria-label="Эмоции">
     <div class="estickers">${STICKERS.map((st) => `<button class="sticker" data-emote="${esc(st.id)}" title="${esc(st.label)}" aria-label="${esc(st.label)}" role="menuitem" ${seat >= 0 ? "" : "disabled"}><img src="/static/${st.id}.jpeg" alt="" loading="lazy" draggable="false"></button>`).join("")}</div>
     <div class="ewords">${EMOTES.map((e) => `<button class="${isEmoji(e) ? "emo" : "word"}" data-emote="${esc(e)}" role="menuitem" ${seat >= 0 ? "" : "disabled"}>${esc(e)}</button>`).join("")}</div>
@@ -460,9 +471,11 @@ function renderDock() {
   d.innerHTML = `${ui.chatOpen && !sideChat ? `<div class="dock-chat">${chatHTML(s, myIndex())}</div>` : ""}
     ${picker}
     <div class="dock-btns">
-      <button class="dbtn" data-a="sound" title="${soundOn() ? "Выключить звук" : "Включить звук"}" aria-label="${soundOn() ? "Выключить звук" : "Включить звук"}">${soundOn() ? "🔊" : "🔇"}</button>
+      ${phone ? dbtn("menu", "Меню", "☰", ui.menuOpen) : ""}
+      ${phone && !chatInSide ? dbtn("side", "Игроки и журнал", "👥", ui.sideOpen) : ""}
+      <button class="dbtn snd" data-a="sound" title="${soundOn() ? "Выключить звук" : "Включить звук"}" aria-label="${soundOn() ? "Выключить звук" : "Включить звук"}">${soundOn() ? "🔊" : "🔇"}</button>
       <button class="dbtn ${ui.emoteOpen ? "on" : ""}" data-a="emotes" title="Эмоции и стикеры" aria-label="Эмоции и стикеры" aria-expanded="${!!ui.emoteOpen}">😊</button>
-      ${sideChat ? "" : `<button class="dbtn ${ui.chatOpen ? "on" : ""}" data-a="chattoggle" title="Чат" aria-label="Чат" aria-expanded="${!!ui.chatOpen}">💬${unread ? `<b class="dnum">${unread > 9 ? "9+" : unread}</b>` : ""}</button>`}
+      ${sideChat ? "" : chatInSide ? dbtn("side", "Чат и журнал", "💬", ui.sideOpen, unreadTag) : dbtn("chattoggle", "Чат", "💬", ui.chatOpen, unreadTag)}
     </div>`;
 }
 
@@ -707,26 +720,32 @@ function yurt(x, y, color, city) {
 function boardSVG(s, me) {
   const T = targets(s, me), G = gOf(s);
   const xs = G.verts.map((v) => v.x), ys = G.verts.map((v) => v.y);
-  const x0 = Math.min(...xs) - 1.4, y0 = Math.min(...ys) - 1.15, w = Math.max(...xs) + 1.4 - x0, h = Math.max(...ys) + 1.15 - y0;
+  // Стоянка стоит на перпендикуляре к своему берегу, всегда на одном расстоянии от поля.
+  // На телефоне стоянки ближе к берегу, а рамка вплотную к ним: остров занимает всю ширину экрана. Номера и стоянки там крупнее.
+  const phone = isMobile(), pierLen = phone ? 0.58 : 0.72, tokenK = phone ? 1.2 : 1, portK = phone ? 1.2 : 1;
+  const harbors = s.harbors.map((hb) => {
+    const ed = G.edges[hb.e], A = G.verts[ed.a], B = G.verts[ed.b], H = G.hexes[ed.hexes[0]];
+    const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, nx = mx - H.x, ny = my - H.y, nl = Math.hypot(nx, ny);
+    return { h: hb, ed, A, B, px: mx + (nx / nl) * pierLen, py: my + (ny / nl) * pierLen };
+  });
+  const pad = 0.47 * portK + 0.03, tx = harbors.map((p) => p.px), ty = harbors.map((p) => p.py);
+  const [x0, y0, w, h] = phone
+    ? [Math.min(...xs, ...tx) - pad, Math.min(...ys, ...ty) - pad, Math.max(...xs, ...tx) - Math.min(...xs, ...tx) + 2 * pad, Math.max(...ys, ...ty) - Math.min(...ys, ...ty) + 2 * pad]
+    : [Math.min(...xs) - 1.4, Math.min(...ys) - 1.15, Math.max(...xs) - Math.min(...xs) + 2.8, Math.max(...ys) - Math.min(...ys) + 2.3];
   let o = `<svg class="board ${zoom.k > 1 ? "zoomed" : ""}" viewBox="${zoomBox(x0, y0, w, h)}" data-base="${f(x0)} ${f(y0)} ${f(w)} ${f(h)}" style="aspect-ratio:${f(w)}/${f(h)}" role="img" aria-label="Игровое поле"><defs>${Object.entries(HEX_GRAD).map(([k, [a, b]]) => `<linearGradient id="g-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`).join("")}</defs>`;
   const polys = G.hexes.map((_, i) => G.hexVerts[i].map((v) => `${f(G.verts[v].x)},${f(G.verts[v].y)}`).join(" "));
   // Песчаный берег: каждый участок обведён толстой светлой линией, вместе они дают контур острова.
   o += polys.map((pts) => `<polygon points="${pts}" fill="#ecd9a4" stroke="#ecd9a4" stroke-width=".6" stroke-linejoin="round"/>`).join("");
-  for (const h of s.harbors) {
-    const ed = G.edges[h.e], A = G.verts[ed.a], B = G.verts[ed.b];
-    // Стоянка стоит на перпендикуляре к своему берегу, всегда на одном расстоянии от поля.
-    const H = G.hexes[ed.hexes[0]], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
-    const nx = mx - H.x, ny = my - H.y, nl = Math.hypot(nx, ny);
-    const px = mx + (nx / nl) * 0.72, py = my + (ny / nl) * 0.72;
+  for (const { h, ed, A, B, px, py } of harbors) {
     const any = h.type === "any", mineH = me >= 0 && (ownerAt(s, ed.a) === me || ownerAt(s, ed.b) === me);
     for (const V of [A, B]) {
       const seg = `x1="${f(V.x)}" y1="${f(V.y)}" x2="${f(px)}" y2="${f(py)}"`;
       o += `<line class="pier-edge" ${seg}/><line class="pier" ${seg}/><line class="pier-seam" ${seg}/>`;
     }
-    o += `<g><title>${any ? "Стоянка 3:1: три одинаковых ресурса на один любой" : `Стоянка 2:1: два ресурса «${RES_RU[h.type]}» на один любой`}${mineH ? " — доступна вам" : ""}</title>${mineH ? `<circle class="port-mine" cx="${f(px)}" cy="${f(py)}" r=".47"/>` : ""}<circle cx="${f(px)}" cy="${f(py)}" r=".36" fill="${any ? "#fffaf0" : HEX_FILL[h.type]}" stroke="#fff" stroke-width=".06"/>`;
+    o += `<g><title>${any ? "Стоянка 3:1: три одинаковых ресурса на один любой" : `Стоянка 2:1: два ресурса «${RES_RU[h.type]}» на один любой`}${mineH ? " — доступна вам" : ""}</title><g transform="translate(${f(px)} ${f(py)}) scale(${portK}) translate(${f(-px)} ${f(-py)})">${mineH ? `<circle class="port-mine" cx="${f(px)}" cy="${f(py)}" r=".47"/>` : ""}<circle cx="${f(px)}" cy="${f(py)}" r=".36" fill="${any ? "#fffaf0" : HEX_FILL[h.type]}" stroke="#fff" stroke-width=".06"/>`;
     o += any
-      ? `<text x="${f(px)}" y="${f(py + 0.1)}" text-anchor="middle" font-size=".27" font-weight="900" fill="#2a2418" font-family="Nunito,sans-serif">3:1</text></g>`
-      : `<use href="#i-${h.type}" x="${f(px - 0.16)}" y="${f(py - 0.32)}" width=".32" height=".32" fill="#fff"/><text x="${f(px)}" y="${f(py + 0.22)}" text-anchor="middle" font-size=".2" font-weight="900" fill="#fff" font-family="Nunito,sans-serif">2:1</text></g>`;
+      ? `<text x="${f(px)}" y="${f(py + 0.1)}" text-anchor="middle" font-size=".27" font-weight="900" fill="#2a2418" font-family="Nunito,sans-serif">3:1</text></g></g>`
+      : `<use href="#i-${h.type}" x="${f(px - 0.16)}" y="${f(py - 0.32)}" width=".32" height=".32" fill="#fff"/><text x="${f(px)}" y="${f(py + 0.22)}" text-anchor="middle" font-size=".2" font-weight="900" fill="#fff" font-family="Nunito,sans-serif">2:1</text></g></g>`;
   }
   // Выпавшие участки вспыхивают, над ними всплывает ресурс; участок под бураном вспыхивает серым — он ничего не даёт.
   const roll = fxOn(fx.roll) ? fx.roll : null;
@@ -743,9 +762,10 @@ function boardSVG(s, me) {
     if (b.res !== "desert") o += `<use class="hex-ic" href="#i-${b.res}" x="${f(h.x - 0.28)}" y="${f(h.y - 0.84)}" width=".56" height=".56"/>`;
     if (b.num) {
       const red = b.num === 6 || b.num === 8, col = red ? "#c62f22" : "#2a2418", cy = h.y + 0.14;
-      o += `<circle cx="${f(h.x)}" cy="${f(cy + 0.04)}" r=".36" fill="rgba(0,0,0,.25)"/><circle cx="${f(h.x)}" cy="${f(cy)}" r=".36" fill="#fbf1d6" stroke="#e2cf9d" stroke-width=".03"/><text x="${f(h.x)}" y="${f(cy + 0.08)}" text-anchor="middle" font-size="${red ? ".34" : ".3"}" font-weight="900" fill="${col}" font-family="Nunito,sans-serif">${b.num}</text>`;
+      o += `<g transform="translate(${f(h.x)} ${f(cy)}) scale(${tokenK}) translate(${f(-h.x)} ${f(-cy)})"><circle cx="${f(h.x)}" cy="${f(cy + 0.04)}" r=".36" fill="rgba(0,0,0,.25)"/><circle cx="${f(h.x)}" cy="${f(cy)}" r=".36" fill="#fbf1d6" stroke="#e2cf9d" stroke-width=".03"/><text x="${f(h.x)}" y="${f(cy + 0.08)}" text-anchor="middle" font-size="${red ? ".34" : ".3"}" font-weight="900" fill="${col}" font-family="Nunito,sans-serif">${b.num}</text>`;
       const n = pips(b.num);
       for (let k = 0; k < n; k++) o += `<circle cx="${f(h.x + (k - (n - 1) / 2) * 0.075)}" cy="${f(cy + 0.2)}" r=".026" fill="${col}"/>`;
+      o += `</g>`;
     }
     if (i === s.robber) {
       const rx = b.num ? h.x + 0.5 : h.x, ry = b.num ? h.y + 0.4 : h.y;
@@ -1247,8 +1267,26 @@ document.addEventListener("click", (ev) => {
   if (dragged && ev.target.closest?.("svg.board")) { ev.stopImmediatePropagation(); ev.preventDefault(); dragged = false; }
 }, true);
 
+// На телефоне углы и тропы мелкие: промах рядом с целью засчитываем как нажатие на ближайшую.
+function nearTarget(ev) {
+  const svg = ev.target.closest?.("svg.board");
+  if (!svg || !isMobile()) return null;
+  let best = null, bestD = 30;
+  for (const t of svg.querySelectorAll("[data-v],[data-e]")) {
+    const r = t.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - ev.clientX, r.top + r.height / 2 - ev.clientY);
+    if (d < bestD) { bestD = d; best = t; }
+  }
+  return best;
+}
+// Меню закрывается любым следующим нажатием, а само нажатие отрабатывает как обычно.
+document.addEventListener("click", (ev) => {
+  if (!ui.menuOpen || ev.target.closest?.('[data-a="menu"]')) return;
+  ui.menuOpen = false;
+  document.body.classList.remove("menu-open");
+  renderDock();
+}, true);
 document.addEventListener("click", async (ev) => {
-  const el = ev.target.closest("button,[data-v],[data-e],[data-h]");
+  const el = ev.target.closest("button,[data-v],[data-e],[data-h]") || nearTarget(ev);
   if (!el || el.disabled) return;
   const d = el.dataset, s = game;
   if (d.a === "home") { if (game) closeGame(); return window.scrollTo({ top: 0, behavior: "smooth" }); }
@@ -1275,10 +1313,20 @@ document.addEventListener("click", async (ev) => {
   if (d.a === "chatsend") return sendChat();
   if (d.chatch) { ui.chatCh = d.chatch; render(); return $("chatin")?.focus(); }
   if (d.a === "sound") { store.set("zh.sound", soundOn() ? "off" : "on"); if (soundOn()) sfx("pop"); return render(); }
-  if (d.a === "emotes") { ui.emoteOpen = !ui.emoteOpen; return render(); }
+  if (d.a === "emotes") { ui.emoteOpen = !ui.emoteOpen; if (ui.emoteOpen) { ui.chatOpen = false; ui.sideOpen = false; } return render(); }
+  if (d.a === "menu") { ui.menuOpen = !ui.menuOpen; return renderDock(); }
+  if (d.a === "side") {
+    ui.sideOpen = !ui.sideOpen;
+    ui.emoteOpen = false;
+    ui.chatOpen = false;
+    if (ui.sideOpen) ui.chatSeen = Math.max(ui.chatSeen || 0, ...chatLog.map((m) => m.n));
+    return render();
+  }
   if (d.emote) return send({ t: "emote", e: d.emote });
   if (d.a === "chattoggle") {
     ui.chatOpen = !ui.chatOpen;
+    ui.sideOpen = false;
+    ui.emoteOpen = false;
     ui.chatSeen = Math.max(ui.chatSeen || 0, ...chatLog.map((m) => m.n));
     render();
     return ui.chatOpen && $("chatin")?.focus();
@@ -1384,7 +1432,7 @@ document.addEventListener("input", (ev) => {
 });
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && ui.auth) { ui.auth = null; return render(); }
-  if (ev.key === "Escape" && (ui.emoteOpen || ui.chatOpen)) { ui.emoteOpen = false; ui.chatOpen = false; return render(); }
+  if (ev.key === "Escape" && (ui.emoteOpen || ui.chatOpen || ui.sideOpen)) { ui.emoteOpen = false; ui.chatOpen = false; ui.sideOpen = false; return render(); }
   if (ev.key !== "Enter") return;
   if (AUTH_FIELDS[ev.target.id]) return submitAuth();
   if (ev.target.id === "chatin") return sendChat();

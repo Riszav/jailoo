@@ -59,9 +59,13 @@ const TIMER={roll:5,discard:20,bonus:10};
 const MODS={
   fate:{name:"Колода судьбы",text:"Вместо кубиков — колода из 36 карт со всеми сочетаниями. Числа выпадают ровнее, удачи меньше. Когда остаётся 5 карт, колода тасуется заново."},
   friendly:{name:"Добрый буран",text:"Буран нельзя пригнать к юртам игрока, у которого 2 очка или меньше: новичков не грабят."},
+  noleader:{name:"Не торгуй с лидером",text:"С игроком, у которого 6 и больше открытых очков, меняться нельзя: он не предлагает обмен и не принимает чужие предложения. С запасом меняться можно."},
   helpers:{name:"Помощники",text:"Каждый получает помощника с особым свойством. Со второго своего хода его можно раз за ход сменить на свободного."},
 };
 const mod=(s,k)=>!!(s&&s.mods&&s.mods[k]);
+// «Не торгуй с лидером»: считаются только открытые очки, чтобы не выдать скрытые карты «Очко».
+const LEADER_VP=6;
+const tradeBanned=(s,pi)=>mod(s,"noleader")&&vp(s,pi)>=LEADER_VP;
 // Помощники: свойства постоянные, решений от игрока не требуют — поэтому с ними справляются и боты.
 const HELPERS={
   chaban:{name:"Чабан",text:"На буране сбрасываете карты, только если их больше 9, а не 7."},
@@ -302,6 +306,7 @@ function apply(s0,actor,a){
   }
   if(t==="respond"){
     need(s.trade&&!isCur,"Нет предложения");
+    if(a.accept)need(!tradeBanned(s,pi)&&!tradeBanned(s,s.cur),`С игроком, у которого ${LEADER_VP}+ очков, меняться нельзя`);
     if(a.accept)need(has(P.res,s.trade.get),"Не хватает ресурсов для обмена");
     s.trade.resp[pi]=!!a.accept;return s;
   }
@@ -422,10 +427,12 @@ function apply(s0,actor,a){
       need(sum(a.give)>0&&sum(a.get)>0,"Укажите, что отдаёте и что хотите");
       need(RES.every(k=>!(a.give[k]&&a.get[k])),"Один ресурс не может быть и в «отдаю», и в «хочу»");
       need(has(P.res,a.give),"У вас нет этих ресурсов");
+      need(!tradeBanned(s,pi),`У вас ${LEADER_VP}+ очков — с игроками меняться нельзя, только с запасом`);
       s.trade={give:a.give,get:a.get,resp:{}};addLog(s,`@${pi} предлагает ${resLog(a.give)} за ${resLog(a.get)}`);break;
     }
     case "accept":{
       need(s.trade&&s.trade.resp[a.with]===true,"Этот игрок не принял предложение");
+      need(!tradeBanned(s,pi)&&!tradeBanned(s,a.with),`С игроком, у которого ${LEADER_VP}+ очков, меняться нельзя`);
       const O=s.players[a.with];need(has(P.res,s.trade.give)&&has(O.res,s.trade.get),"У кого-то уже не хватает ресурсов");
       for(const k of RES){P.res[k]+=-(s.trade.give[k]||0)+(s.trade.get[k]||0);O.res[k]+=(s.trade.give[k]||0)-(s.trade.get[k]||0);}
       stat(P).trades++;stat(O).trades++;addLog(s,`@${pi} и @${a.with} обменялись: ${resLog(s.trade.give)} ⇄ ${resLog(s.trade.get)}`);s.trade=null;break;
@@ -535,7 +542,7 @@ function botMain(s,pi){
 }
 function botRespond(s,b){
   const P=s.players[b],t=s.trade,L=lvl(s,b);
-  if(!has(P.res,t.get))return false;
+  if(!has(P.res,t.get)||tradeBanned(s,b)||tradeBanned(s,s.cur))return false;
   if(L==="easy")return Math.random()<0.8;
   if(L==="medium")return sum(t.give)>=sum(t.get)&&Math.random()<0.6;
   // Сложный соглашается, только если обмен приближает его к цели и предлагающий не на пороге победы.
@@ -586,4 +593,4 @@ function timeoutStep(s){
   }
 }
 
-if(typeof module!=="undefined")module.exports={RES,RES_RU,COST,DEV_RU,DEV_HINT,COLORS,MAX_PLAYERS,LEVELS,LEVEL_RU,BOARD,MAP_SIZES,TURN_TIMES,TIMER,turnKey,phaseTime,timeoutStep,mapRadius,gOf,emptyRes,sum,has,pips,newPlayer,newGame,ownerAt,countPieces,canSettle,canRoad,settleTargets,roadTargets,cityTargets,ratio,vp,resText,canPlayDev,apply,results,MODS,HELPERS,mod,hasHelper,costOf,discardLimit,canRob,robberHexes,swapReady,botPending,botStep};
+if(typeof module!=="undefined")module.exports={RES,RES_RU,COST,DEV_RU,DEV_HINT,COLORS,MAX_PLAYERS,LEVELS,LEVEL_RU,BOARD,MAP_SIZES,TURN_TIMES,TIMER,turnKey,phaseTime,timeoutStep,mapRadius,gOf,emptyRes,sum,has,pips,newPlayer,newGame,ownerAt,countPieces,canSettle,canRoad,settleTargets,roadTargets,cityTargets,ratio,vp,resText,canPlayDev,apply,results,MODS,LEADER_VP,tradeBanned,HELPERS,mod,hasHelper,costOf,discardLimit,canRob,robberHexes,swapReady,botPending,botStep};

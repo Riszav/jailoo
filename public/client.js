@@ -891,22 +891,23 @@ function renderGame() {
     }
     if (mine && s.trade) {
       pops.push(pop("Ваше предложение", `${deal("Отдаёте", s.trade.give, "Получаете", s.trade.get)}
-        <div class="offer">${s.players.map((o, i) => (i === me ? "" : `<div class="pl2">${ava(nameOf(s, i), o.color, "sm")}<span class="nm">${esc(nameOf(s, i))}</span>${s.trade.resp[i] === true ? `<button class="btn small green" data-with="${i}">Обменять</button>` : `<span class="muted">${s.trade.resp[i] === false ? "отказ" : "думает…"}</span>`}</div>`)).join("")}</div>
+        <div class="offer">${s.players.map((o, i) => (i === me ? "" : `<div class="pl2">${ava(nameOf(s, i), o.color, "sm")}<span class="nm">${esc(nameOf(s, i))}</span>${tradeBanned(s, i) || tradeBanned(s, me) ? `<span class="muted" title="С игроком, у которого ${LEADER_VP}+ очков, меняться нельзя">лидер — нельзя</span>` : s.trade.resp[i] === true ? `<button class="btn small green" data-with="${i}">Обменять</button>` : `<span class="muted">${s.trade.resp[i] === false ? "отказ" : "думает…"}</span>`}</div>`)).join("")}</div>
         <button class="btn small" data-a="cancelOffer">Отменить предложение</button>`));
     }
     if (!mine && s.trade) {
-      const r = s.trade.resp[me], can = has(P.res, s.trade.get);
-      pops.push(pop(`Предложение от ${esc(nameOf(s, s.cur))}`, `${deal("Вы получаете", s.trade.give, "Вы отдаёте", s.trade.get)}${r === undefined ? `<div class="row"><button class="btn green" data-respond="1" ${can ? "" : "disabled"}>Согласиться</button><button class="btn red" data-respond="0">Отказаться</button>${can ? "" : '<span class="hint">Не хватает ресурсов</span>'}</div>` : `<p class="muted" style="margin:0">${r ? "Вы согласились, ждём решения" : "Вы отказались"}</p>`}`));
+      const r = s.trade.resp[me], banned = tradeBanned(s, me) || tradeBanned(s, s.cur), can = has(P.res, s.trade.get) && !banned;
+      const why = banned ? `<span class="hint">${tradeBanned(s, me) ? `У вас ${LEADER_VP}+ очков` : `У ${esc(nameOf(s, s.cur))} ${LEADER_VP}+ очков`} — меняться нельзя</span>` : can ? "" : '<span class="hint">Не хватает ресурсов</span>';
+      pops.push(pop(`Предложение от ${esc(nameOf(s, s.cur))}`, `${deal("Вы получаете", s.trade.give, "Вы отдаёте", s.trade.get)}${r === undefined ? `<div class="row"><button class="btn green" data-respond="1" ${can ? "" : "disabled"}>Согласиться</button><button class="btn red" data-respond="0">Отказаться</button>${why}</div>` : `<p class="muted" style="margin:0">${r ? "Вы согласились, ждём решения" : "Вы отказались"}</p>`}`));
     }
     if (ui.panel === "trade") {
       const k = ratio(s, me, ui.bg), bGive = emptyRes(), bGet = emptyRes();
       bGive[ui.bg] = k;
       bGet[ui.bt] = 1;
-      const okBank = P.res[ui.bg] >= k && s.bank[ui.bt] > 0 && ui.bg !== ui.bt;
+      const okBank = P.res[ui.bg] >= k && s.bank[ui.bt] > 0 && ui.bg !== ui.bt, leader = tradeBanned(s, me);
       pops.push(pop("Обмен", `<h4>С запасом</h4>${picker("bg", "Отдаю", P.res, (r) => `<i class="rt">${ratio(s, me, r)}:1</i>`)}${picker("bt", "Получаю", s.bank)}
         <div class="row">${deal("Отдаёте", bGive, "Получаете", bGet)}<button class="btn green small" data-a="bank" ${okBank ? "" : "disabled"}>Обменять</button></div>
-        <h4>С игроками — отдаю</h4>${stepper("give", ui.give, P.res)}<h4>Хочу получить</h4>${stepper("get", ui.get)}
-        <div class="row">${deal("Отдаёте", ui.give, "Получаете", ui.get)}<button class="btn blue small" data-a="offer" ${sum(ui.give) && sum(ui.get) ? "" : "disabled"}>Предложить всем</button></div>`, true));
+        ${leader ? `<h4>С игроками</h4><p class="hint" style="margin:0">У вас ${LEADER_VP}+ очков — по дополнению «${MODS.noleader.name}» меняться можно только с запасом.</p>` : `<h4>С игроками — отдаю</h4>${stepper("give", ui.give, P.res)}<h4>Хочу получить</h4>${stepper("get", ui.get)}
+        <div class="row">${deal("Отдаёте", ui.give, "Получаете", ui.get)}<button class="btn blue small" data-a="offer" ${sum(ui.give) && sum(ui.get) ? "" : "disabled"}>Предложить всем</button></div>`}`, true));
     }
     if (ui.panel && ui.panel.startsWith("dev:")) {
       const t = ui.panel.slice(4);

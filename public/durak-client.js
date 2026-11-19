@@ -21,8 +21,8 @@ function durakNotice(old, s) {
 const dkFresh = (c) => dfx.cards.has(c) && Date.now() - dfx.t < 450;
 function dkCard(c, { tag = "span", cls = "", attr = "" } = {}) {
   const r = DK.rankRu(DK.rankOf(c)), su = DK.SUIT_SIGN[DK.suitOf(c)], red = "dh".includes(DK.suitOf(c));
-  const end = tag === "button" ? ` type="button"` : "";
-  return `<${tag}${end} class="dk-card ${red ? "red" : ""} ${dkFresh(c) ? "fresh" : ""} ${cls}" ${attr} aria-label="${DK.cardRu(c)}"><i class="dk-c1"><b>${r}</b>${su}</i><span class="dk-su">${su}</span><i class="dk-c2"><b>${r}</b>${su}</i></${tag}>`;
+  const end = tag === "button" ? ` type="button"` : "", tr = game && DK.suitOf(c) === game.trump && !cls.includes("trump");
+  return `<${tag}${end} class="dk-card ${red ? "red" : ""} ${tr ? "tr" : ""} ${dkFresh(c) ? "fresh" : ""} ${cls}" ${attr} aria-label="${DK.cardRu(c)}"><i class="dk-c1"><b>${r}</b>${su}</i><span class="dk-su">${su}</span><i class="dk-c2"><b>${r}</b>${su}</i></${tag}>`;
 }
 const dkBack = (cls = "") => `<span class="dk-card back ${cls}" aria-hidden="true"></span>`;
 
@@ -56,21 +56,29 @@ function dkHint(s, me) {
   return s.taking ? `${who(s.def)} берёт` : `Отбивается ${who(s.def)}`;
 }
 
+// Веер дугой: угол и опускание каждой карты от её места в ряду.
+function dkArc(n, k, maxStep, spread) {
+  const step = n > 1 ? Math.min(maxStep, spread / (n - 1)) : 0, off = (k - (n - 1) / 2) * step;
+  return { a: off.toFixed(1), y: ((off * off) / 24).toFixed(1) };
+}
+// Соперник за столом: веер рубашек над аватаром, число карт, пузырь со статусом.
 function dkRival(s, i, me) {
-  const p = s.players[i], n = p.handCount ?? p.hand.length, badges = [
-    p.out ? `<span class="badge green">${p.place} место</span>` : "",
-    !p.out && s.status === "play" && i === s.attacker ? '<span class="badge gold">ходит</span>' : "",
-    !p.out && s.status === "play" && i === s.def ? `<span class="badge red">${s.taking ? "берёт" : "отбивается"}</span>` : "",
-    s.status === "play" && s.passed?.[i] ? `<span class="badge">${s.taking ? "хватит" : "бито"}</span>` : "",
-    s.status === "over" && i === s.durak ? '<span class="badge red">дурак</span>' : "",
-    i === me ? '<span class="badge">вы</span>' : "",
+  const p = s.players[i], n = p.handCount ?? p.hand.length, play = s.status === "play";
+  const say = s.status === "over" && i === s.durak ? ["fool", "дурак"]
+    : p.out ? ["win", `${p.place} место`]
+    : !play ? null
+    : i === s.def ? ["def", s.taking ? "беру" : "отбивается"]
+    : s.passed?.[i] ? ["", s.taking ? "хватит" : "бито"]
+    : i === s.attacker ? ["atk", "ходит"] : null;
+  const tags = [
     p.bot ? `<span class="badge" title="Бот — сложность: ${LEVEL_RU[p.level || "medium"]}">бот</span>` : "",
     offTag(s, i),
   ].join("");
-  const fan = Array.from({ length: Math.min(n, 12) }, () => dkBack("mini")).join("");
-  return `<div class="panel dk-rival ${p.out ? "out" : ""} ${i === s.cur ? "cur" : ""}" style="--pc:${p.color}">
-    <div class="bth">${ava(nameOf(s, i), p.color)}<div class="bt-n"><b>${esc(nameOf(s, i))}</b><span>${badges}</span></div></div>
-    <div class="dk-fan" title="Карт в руке: ${n}">${fan}<b class="dk-n">${n}</b></div></div>`;
+  const m = Math.min(n, 10), backs = Array.from({ length: m }, (_, k) => `<span class="dk-card back" style="--a:${dkArc(m, k, 9, 70).a}deg" aria-hidden="true"></span>`).join("");
+  return `<div class="dk-seat ${p.out ? "out" : ""} ${i === s.cur && play ? "cur" : ""}" style="--pc:${p.color}" title="${esc(nameOf(s, i))}: карт в руке — ${n}">
+    <div class="dk-backs">${backs}</div>
+    <div class="dk-avw">${ava(nameOf(s, i), p.color)}${!p.out ? `<b class="dk-cnt">${n}</b>` : ""}${say ? `<span class="dk-say ${say[0]}">${say[1]}</span>` : ""}</div>
+    <span class="dk-nm">${esc(nameOf(s, i))}</span>${tags ? `<span class="dk-tags">${tags}</span>` : ""}</div>`;
 }
 
 function dkTable(s, me) {
@@ -88,25 +96,32 @@ function dkDeck(s) {
   const n = s.deckCount ?? s.deck.length, su = DK.SUIT_SIGN[s.trump], red = "dh".includes(s.trump);
   return `<div class="dk-deck" title="В колоде: ${n}. Козырь: ${DK.cardRu(s.trumpCard)}">
     <div class="dk-pile">${n > 0 ? dkCard(s.trumpCard, { cls: "trump" }) : ""}${n > 1 ? dkBack("top") : ""}${n ? `<b class="dk-n">${n}</b>` : `<span class="dk-suit ${red ? "red" : ""}">${su}</span>`}</div>
-    <small>козырь ${su}</small>
-    <small title="Карт в отбое">бито: ${s.discard}</small></div>`;
+    <span class="dk-trumpchip">козырь <b class="${red ? "red" : ""}">${su}</b></span>
+    <span class="dk-lbl m" title="Карт в отбое">бито: ${s.discard}</span></div>`;
+}
+// Отбой: стопка рубашек вразброс, чтобы было видно, что карты ушли.
+function dkBito(s) {
+  const m = Math.min(Math.ceil(s.discard / 4), 5), angles = [-14, 8, -4, 17, -9];
+  const backs = Array.from({ length: m }, (_, k) => `<span class="dk-card back" style="--a:${angles[k]}deg" aria-hidden="true"></span>`).join("");
+  return `<div class="dk-bito" title="Карт в отбое: ${s.discard}"><div class="dk-pile">${backs}</div><span class="dk-lbl">бито: ${s.discard}</span></div>`;
 }
 
 function dkHand(s, me) {
   const P = s.players[me];
   if (P.out && s.status === "play") return `<div class="panel spect"><span>Карты кончились, вы заняли ${P.place} место. Можно досмотреть партию.</span></div>`;
-  const cards = dkSorted(s, P.hand).map((c) => {
-    const o = dkOptions(s, me, c), can = o.add || o.hit.length || o.move;
-    return `<span class="dk-slot">${dkCard(c, { tag: "button", cls: `${can ? "can" : "no"} ${ui.dk === c ? "sel" : ""}`, attr: `data-dk="${c}" ${can ? "" : "disabled"}` })}</span>`;
+  const hand = dkSorted(s, P.hand);
+  const cards = hand.map((c, k) => {
+    const o = dkOptions(s, me, c), can = o.add || o.hit.length || o.move, arc = dkArc(hand.length, k, 5, 40);
+    return `<span class="dk-slot">${dkCard(c, { tag: "button", cls: `${can ? "can" : "no"} ${ui.dk === c ? "sel" : ""}`, attr: `data-dk="${c}" style="--a:${arc.a}deg;--y:${arc.y}px" ${can ? "" : "disabled"}` })}</span>`;
   }).join("");
   const live = s.status === "play" && !s.paused && !s.closing && !P.out;
-  const ab = (attr, label, cls = "", title = label) => `<button class="ab wide ${cls}" ${attr} title="${esc(title)}"><span class="lb">${label}</span></button>`;
+  const btn = (attr, label, cls, title = label) => `<button type="button" class="dk-btn ${cls}" ${attr} title="${esc(title)}">${label}</button>`;
   const acts = [
-    live && ui.dk && dkOptions(s, me, ui.dk).move ? ab('data-da="transfer"', "Перевести", "go", "Перевести атаку на следующего этой картой") : "",
-    live && me === s.def && !s.taking && DK.open(s) ? ab('data-da="take"', "Беру", "", "Забрать все карты со стола") : "",
-    live && me !== s.def && s.table.length && (s.taking || !DK.open(s)) && !s.passed?.[me] ? ab('data-da="pass"', s.taking ? "Хватит" : "Бито", "go", s.taking ? "Больше не подкидывать" : "Больше не подкидывать, закончить кон") : "",
+    live && ui.dk && dkOptions(s, me, ui.dk).move ? btn('data-da="transfer"', "Перевести", "move", "Перевести атаку на следующего этой картой") : "",
+    live && me === s.def && !s.taking && DK.open(s) ? btn('data-da="take"', "Беру", "take", "Забрать все карты со стола") : "",
+    live && me !== s.def && s.table.length && (s.taking || !DK.open(s)) && !s.passed?.[me] ? btn('data-da="pass"', s.taking ? "Хватит" : "Бито", "pass", s.taking ? "Больше не подкидывать" : "Больше не подкидывать, закончить кон") : "",
   ].join("");
-  return `<div class="panel dk-hand">${cards || '<span class="muted">Карт нет</span>'}</div>${acts ? `<div class="panel acts">${acts}</div>` : ""}`;
+  return `<div class="dk-hand">${cards || '<span class="dk-empty">Карт нет</span>'}</div>${acts ? `<div class="dk-acts">${acts}</div>` : ""}`;
 }
 
 function dkRulesHTML() {
@@ -183,7 +198,7 @@ function renderDurak() {
       <div class="topr"><span class="chip">Код <span class="code">${esc(s.code)}</span></span>${s.status === "over" && ui.summaryHidden ? `<button class="btn green small" data-a="summary">${ICON("cards")}<span class="tl">Итоги</span></button>` : ""}<button class="btn ghost small" data-a="theme" title="${themeIcon().label}" aria-label="${themeIcon().label}">${themeIcon().html}</button><button class="btn ghost small ${ui.dRules ? "on" : ""}" data-da="rules" title="Правила">${ICON("help")}<span class="tl">Правила</span></button>${pauseBtn}<button class="btn ghost small" data-a="back" title="К списку партий — ваше место остаётся за вами">${ICON("exit")}<span class="tl">Выйти</span></button>${me >= 0 && s.status === "play" ? `<button class="btn ghost small" data-a="abandon" title="Отдать место боту">${ICON("bot")}<span class="tl">Отдать боту</span></button>` : ""}${s.host === myId ? delBtn(s.code) : ""}</div>
       <div class="boardbox dk-box">
         <div class="dk-rivals">${rivals}</div>
-        <div class="dk-mid">${dkDeck(s)}${dkTable(s, me)}</div>
+        <div class="dk-mid">${dkDeck(s)}${dkTable(s, me)}${dkBito(s)}</div>
       </div>
       ${s.paused ? `<div class="over paused"><div class="panel">${ICON("pause")}<span class="w">Пауза</span><span class="muted">Таймеры и боты стоят. Снять паузу — голосованием игроков.</span></div></div>` : ""}
       ${mine && fxOn(fx.turn, 1800) ? `<div class="yourturn" ${fxDelay(fx.turn)}>${me === s.def ? "Отбивайтесь!" : "Ваш ход!"}</div>` : ""}

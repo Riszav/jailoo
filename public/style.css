@@ -933,68 +933,6 @@ body.fnight .ftile:not(.out){box-shadow:var(--shadow),inset 0 0 0 1px rgba(92,10
 .ch-dead .chtag{background:#6b7280}
 @media (max-width:960px){.fnews{grid-template-columns:minmax(0,1fr)}}
 
-/* «Дурак»: зелёное сукно, соперники сверху, стол с парами карт, колода с козырем слева, своя рука внизу */
-body.ingame.durak{background:radial-gradient(ellipse at 50% 40%,#2f8a58 0%,#1c6a42 55%,#0f4529 100%) fixed #1c6a42}
-.dkgame .boardbox.dk-box{top:92px;display:flex;flex-direction:column;gap:12px;overflow:auto;border-radius:0}
-.dk-card{--w:64px;position:relative;flex:none;width:var(--w);height:calc(var(--w)*1.42);border:none;border-radius:8px;background:#fffdf7;color:#20242c;box-shadow:0 2px 5px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.12);font:inherit;padding:0;display:block;text-align:left}
-.dk-card.red{color:#c62f22}
-.dk-card i{position:absolute;display:flex;flex-direction:column;align-items:center;font-style:normal;font-size:13px;line-height:1;font-weight:800}
-.dk-card i b{font-size:15px;font-weight:900}
-.dk-c1{left:5px;top:5px}
-.dk-c2{right:5px;bottom:5px;transform:rotate(180deg)}
-.dk-su{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--w)*.5);line-height:1}
-.dk-card.back{background:repeating-linear-gradient(45deg,#1f3a68 0 4px,#2a4a80 4px 8px);box-shadow:0 1px 3px rgba(0,0,0,.4),inset 0 0 0 2px #e9dcb4}
-.dk-card.mini{--w:22px;border-radius:3px;margin-left:-14px;box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 0 0 1px #e9dcb4}
-.dk-card.mini:first-child{margin-left:0}
-.dk-card.fresh{animation:dkin .4s ease-out}
-@keyframes dkin{0%{opacity:0;transform:translateY(26px) scale(.82)}100%{opacity:1;transform:none}}
-.dk-rivals{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-.dk-rival{flex:0 1 230px;min-width:0;padding:8px 10px;display:flex;flex-direction:column;gap:6px;border-top:4px solid var(--pc)}
-.dk-rival.cur{box-shadow:var(--shadow),0 0 0 3px var(--gold)}
-.dk-rival.out{opacity:.7}
-.dk-fan{display:flex;align-items:center;min-height:32px}
-.dk-n{margin-left:8px;font-weight:900;font-variant-numeric:tabular-nums}
-.dk-mid{flex:1;min-height:210px;display:flex;gap:16px;align-items:center}
-.dk-deck{flex:none;width:118px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;text-align:center}
-.dk-deck small{font-size:12px;font-weight:800;opacity:.92}
-.dk-pile{position:relative;flex:none;width:118px;height:96px;margin-bottom:6px}
-.dk-pile .trump{position:absolute;left:38px;top:5px;transform:rotate(90deg)}
-.dk-pile .top{position:absolute;left:4px;top:3px}
-.dk-pile .dk-n{position:absolute;left:18px;bottom:-4px;margin:0;background:var(--navy);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px;box-shadow:0 0 0 2px #fff}
-.dk-suit{position:absolute;inset:0;display:grid;place-items:center;font-size:60px;color:#fff;opacity:.85}
-.dk-suit.red{color:#ffb3a8}
-.dk-table{position:relative;flex:1;min-width:0;min-height:190px;display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:center;align-content:center;padding:14px;border-radius:18px;background:rgba(0,0,0,.14);box-shadow:inset 0 0 0 2px rgba(255,255,255,.1)}
-.dk-table.taking{background:rgba(160,40,30,.22)}
-.dk-empty{margin:0;color:rgba(255,255,255,.6);font-weight:800}
-.dk-pair{position:relative;width:82px;height:112px}
-.dk-pair>.dk-card{position:absolute;left:0;top:0}
-.dk-pair>.dk-card.top{left:18px;top:20px;box-shadow:0 3px 7px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.12)}
-.dk-card.tgt{cursor:pointer;box-shadow:0 0 0 3px var(--gold),0 2px 5px rgba(0,0,0,.35);animation:pulse 1s ease-in-out infinite}
-.dk-banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-4deg);background:var(--gold);color:#3a2a06;font-size:30px;font-weight:900;padding:8px 26px;border-radius:14px;box-shadow:var(--shadow);pointer-events:none}
-.dk-banner.take{background:var(--red);color:#fff}
-.dkgame .hud{flex-wrap:nowrap;align-items:stretch}
-.dk-hand{flex:1;min-width:0;display:flex;justify-content:center;padding:12px 40px 12px 12px}
-.dk-slot{flex:0 1 70px;min-width:16px;position:relative;height:91px}
-.dk-slot:last-child{flex:0 0 64px}
-.dk-slot:hover{z-index:2}
-.dk-hand .dk-card{cursor:default;transition:transform .12s}
-.dk-hand .dk-card.can{cursor:pointer;box-shadow:0 0 0 2px var(--gold),0 2px 5px rgba(0,0,0,.35);transform:translateY(-6px)}
-.dk-hand .dk-card.can:hover{transform:translateY(-14px)}
-.dk-hand .dk-card.sel{box-shadow:0 0 0 3px var(--blue),0 2px 5px rgba(0,0,0,.35);transform:translateY(-16px)}
-.dk-hand .dk-card.no{filter:brightness(.82)}
-.dk-card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-@media (max-width:960px){
-  .dkgame .boardbox.dk-box{top:auto;overflow:visible}
-  .dkgame .hud{flex-wrap:wrap}
-  .dk-hand{flex-basis:100%}
-}
-@media (max-width:640px){
-  .dk-mid{flex-direction:column;align-items:stretch}
-  .dk-deck{width:100%;flex-direction:row;justify-content:center;gap:10px}
-  .dk-rival{flex:1 1 150px}
-  .dk-hand{padding-right:12px}
-}
-
 /* Телефон и планшет: партия занимает ровно экран и не прокручивается. Сверху строка хода, в центре поле, снизу рука и кнопки;
    игроки и журнал — в выдвижной панели, служебные кнопки — в меню ☰. Правило общее для всех игр. */
 @media (max-width:960px){
@@ -1076,32 +1014,6 @@ body.ingame.durak{background:radial-gradient(ellipse at 50% 40%,#2f8a58 0%,#1c6a
   body.ingame .bcard b{font-size:12.5px}
   body.ingame .btile,body.ingame .ftile{padding:8px 10px}
   /* Дурак */
-  body.ingame .dkgame .boardbox.dk-box{overflow-y:auto;overflow-x:hidden;gap:6px}
-  body.ingame .dk-rivals{flex:none;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:0 48px 2px 0}
-  body.ingame .dk-rival{flex:0 0 136px;padding:5px 7px;gap:3px}
-  body.ingame .dk-rival .ava{width:26px;height:26px;font-size:12px}
-  body.ingame .dk-rival .bt-n>b{font-size:13px}
-  body.ingame .dk-fan{min-height:22px}
-  body.ingame .dk-fan .mini{--w:15px;margin-left:-11px}
-  body.ingame .dk-fan .mini:first-child{margin-left:0}
-  body.ingame .dk-mid{flex:1;min-height:0;flex-direction:column;align-items:stretch;gap:6px}
-  body.ingame .dk-deck{flex:none;width:auto;flex-direction:row;justify-content:center;gap:10px}
-  body.ingame .dk-pile{width:92px;height:62px;margin:0}
-  body.ingame .dk-pile .dk-card{--w:42px}
-  body.ingame .dk-pile .trump{left:28px;top:1px}
-  body.ingame .dk-pile .top{top:1px}
-  body.ingame .dk-pile .dk-n{left:6px}
-  body.ingame .dk-suit{font-size:40px}
-  body.ingame .dk-table{flex:1;min-height:0;padding:8px;gap:8px 12px;overflow-y:auto}
-  body.ingame .dk-table .dk-card{--w:50px}
-  body.ingame .dk-pair{width:64px;height:88px}
-  body.ingame .dk-pair>.dk-card.top{left:14px;top:17px}
-  body.ingame .dk-card i{font-size:11px}
-  body.ingame .dk-card i b{font-size:13px}
-  body.ingame .dk-hand{flex:none;padding:12px 8px 8px}
-  body.ingame .dk-slot{flex:0 1 56px;height:80px}
-  body.ingame .dk-slot:last-child{flex:0 0 56px}
-  body.ingame .dk-hand .dk-card{--w:56px}
   /* Выдвижная панель: игроки, журнал и чат «Бункера» и «Мафии» */
   body.ingame .side{display:none}
   body.side-open.ingame .side{display:flex;position:fixed;inset:0;z-index:14;flex-direction:column;gap:8px;padding:max(8px,env(safe-area-inset-top,0px)) 54px max(8px,env(safe-area-inset-bottom,0px)) 8px;overflow-y:auto;overscroll-behavior:contain;background:rgba(10,18,34,.94)}
@@ -1154,13 +1066,6 @@ body.ingame.durak{background:radial-gradient(ellipse at 50% 40%,#2f8a58 0%,#1c6a
   /* Чат в выдвижной панели: поле ввода внизу панели */
   body.side-open.ingame .side .chatp{flex:none;height:64dvh}
   body.side-open.ingame .side .chatbox{max-height:none;flex:1;min-height:0}
-  /* Дурак: соперники умещаются в ряд, под кнопками панели не прячутся */
-  body.ingame .dk-rivals{flex-wrap:wrap;overflow:visible;gap:5px}
-  body.ingame .dk-rival{flex:1 1 96px;min-width:96px}
-  body.ingame .dk-rival .bth{gap:5px}
-  body.ingame .dk-rival .badge{font-size:10px;padding:0 5px}
-  body.ingame .dk-fan .mini:nth-child(n+5){display:none}
-  body.ingame .dk-n{margin-left:5px;font-size:13px}
 }
 /* Телефон лёжа: поле слева, рука и кнопки справа */
 @media (max-width:960px) and (max-height:500px){
@@ -1171,8 +1076,6 @@ body.ingame.durak{background:radial-gradient(ellipse at 50% 40%,#2f8a58 0%,#1c6a
   body.ingame .dock{top:50px;right:calc(38% + 12px)}
   body.ingame .dbtn{width:34px;height:34px;font-size:15px}
   body.ingame .mcard{min-height:64px}
-  body.ingame .dk-rival{flex-basis:120px}
-  body.ingame .dk-deck{display:none}
   body.menu-open.ingame .topr{top:46px;right:calc(38% + 52px);max-height:calc(100dvh - 54px);overflow-y:auto}
 }
 /* Телефон и планшет стоя: поле от края до края, кнопки панели — рядом под строкой хода, чтобы ничего не закрывать и не отнимать ширину.
@@ -1250,24 +1153,6 @@ body.ingame.durak{background:radial-gradient(ellipse at 50% 40%,#2f8a58 0%,#1c6a
   body.ingame .fday b,body.ingame .frole b{font-size:18px}
   body.ingame .frole>span:not(.blbl){font-size:14px}
   /* Дурак */
-  body.ingame .dk-rivals{padding-right:0}
-  body.ingame .dk-rival .bt-n>b{font-size:14px}
-  body.ingame .dk-rival .badge{font-size:11px}
-  body.ingame .dk-fan .mini{--w:18px;margin-left:-13px}
-  body.ingame .dk-n{font-size:15px}
-  body.ingame .dk-card i{font-size:13px}
-  body.ingame .dk-card i b{font-size:16px}
-  body.ingame .dk-deck small{font-size:13px}
-  body.ingame .dk-pile{width:112px;height:clamp(62px,9.5dvh,84px)}
-  body.ingame .dk-pile .dk-card{--w:clamp(42px,6.6dvh,56px)}
-  body.ingame .dk-pile .trump{left:36px}
-  body.ingame .dk-table .dk-card{--w:clamp(52px,8dvh,68px)}
-  body.ingame .dk-pair{width:calc(clamp(52px,8dvh,68px) + 16px);height:calc(clamp(52px,8dvh,68px)*1.42 + 22px)}
-  body.ingame .dk-pair>.dk-card.top{left:16px;top:22px}
-  body.ingame .dk-hand{padding:14px 8px 8px}
-  body.ingame .dk-slot{flex:0 1 60px;height:calc(clamp(60px,10dvh,74px)*1.42)}
-  body.ingame .dk-slot:last-child{flex:0 0 clamp(60px,10dvh,74px)}
-  body.ingame .dk-hand .dk-card{--w:clamp(60px,10dvh,74px)}
   /* Выдвижная панель */
   body.ingame .log{font-size:14px}
   body.ingame .log div.roll{font-size:14px}
@@ -1296,3 +1181,133 @@ body.ingame.durak{background:radial-gradient(ellipse at 50% 40%,#2f8a58 0%,#1c6a
   .gopt{font-size:12.5px}
   .gopt b{font-size:15px}
 }
+
+/* ===== «Дурак»: карточный стол =====
+   Тёмная комната, на ней овальный стол с сукном и деревянным бортом. Соперники сидят по верхнему краю стола
+   (аватар, веер рубашек, число карт, пузырь со статусом), слева колода с козырем, справа отбой, в центре пары карт.
+   Своя рука — веер дугой под столом, рядом крупные кнопки «Беру» / «Бито» / «Перевести».
+   Повороты карт задаются свойствами rotate/translate, чтобы не мешать анимации появления на transform. */
+body.ingame.durak{background:radial-gradient(ellipse at 50% 30%,#24352f 0%,#16211d 60%,#0c1210 100%) fixed #16211d}
+.dkgame{--tw:clamp(64px,9vh,86px);--hw:clamp(76px,11vh,98px);--sw:24px;--gold:#ffd257}
+.dkgame .boardbox.dk-box{top:92px;bottom:6px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:6px;padding:18px 22px 18px;border-radius:clamp(40px,10vw,150px);overflow:hidden;
+  background:radial-gradient(ellipse at 50% 45%,#2f9a68 0%,#1f7c52 50%,#14603e 100%);
+  box-shadow:inset 0 0 0 9px #6b4527,inset 0 0 0 11px #a77446,inset 0 0 0 13px #4d2f19,inset 0 0 60px 10px rgba(0,0,0,.4),0 14px 40px rgba(0,0,0,.55)}
+
+/* Карта */
+.dk-card{--w:64px;position:relative;flex:none;width:var(--w);height:calc(var(--w)*1.42);border:none;border-radius:calc(var(--w)*.1);background:linear-gradient(160deg,#fff 0%,#f4efe3 100%);color:#1c2026;box-shadow:0 2px 6px rgba(0,0,0,.42),inset 0 0 0 1px rgba(0,0,0,.14);font:inherit;padding:0;display:block;text-align:left}
+.dk-card.red{color:#d0281e}
+.dk-card i{position:absolute;display:flex;flex-direction:column;align-items:center;font-style:normal;font-size:calc(var(--w)*.19);line-height:.95;font-weight:800}
+.dk-card i b{font-size:calc(var(--w)*.25);font-weight:900;letter-spacing:-.04em}
+.dk-c1{left:calc(var(--w)*.07);top:calc(var(--w)*.07)}
+.dk-c2{right:calc(var(--w)*.07);bottom:calc(var(--w)*.07);transform:rotate(180deg)}
+.dk-su{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--w)*.56);line-height:1}
+.dk-card.tr{background:linear-gradient(160deg,#fffaf0 0%,#f6e9c6 100%);box-shadow:0 2px 6px rgba(0,0,0,.42),inset 0 0 0 2px #e0b54a}
+.dk-card.back{background:radial-gradient(circle at 50% 50%,#f3d48a 0 10%,#8c1f2b 11% 16%,transparent 17%),repeating-linear-gradient(45deg,transparent 0 4px,rgba(243,212,138,.4) 4px 5px),repeating-linear-gradient(-45deg,transparent 0 4px,rgba(243,212,138,.4) 4px 5px),#8c1f2b;
+  box-shadow:0 2px 5px rgba(0,0,0,.45),inset 0 0 0 max(2px,calc(var(--w)*.05)) #fbf6ea,inset 0 0 0 max(3px,calc(var(--w)*.075)) #e0b54a}
+.dk-card.fresh{animation:dkin .4s ease-out}
+@keyframes dkin{0%{opacity:0;transform:translateY(-30px) scale(.8)}100%{opacity:1;transform:none}}
+.dk-card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+/* Соперники */
+.dk-rivals{display:flex;justify-content:space-evenly;gap:6px;padding:0 6%;min-width:0}
+.dk-seat{position:relative;flex:0 1 128px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;text-align:center}
+.dk-backs{position:relative;width:96px;height:44px;margin-bottom:-16px;pointer-events:none}
+.dk-backs .dk-card{--w:var(--sw);position:absolute;left:calc(50% - var(--sw)/2);bottom:0;rotate:var(--a);transform-origin:50% 120%}
+.dk-avw{position:relative;z-index:1}
+.dk-avw .ava{width:56px;height:56px;font-size:23px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),0 0 0 3px var(--pc),0 4px 10px rgba(0,0,0,.45)}
+.dk-seat.cur .dk-avw .ava{box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),0 0 0 3px var(--pc),0 0 0 6px var(--gold),0 0 22px 6px rgba(255,210,87,.55)}
+.dk-cnt{position:absolute;right:-8px;bottom:-4px;min-width:24px;height:24px;border-radius:999px;background:#fff;color:#1b2a24;font-size:13px;font-weight:900;display:grid;place-items:center;padding:0 6px;box-shadow:0 2px 4px rgba(0,0,0,.4);font-variant-numeric:tabular-nums}
+.dk-say{position:absolute;left:50%;top:-10px;transform:translateX(-50%);z-index:2;white-space:nowrap;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:900;background:#eef3ef;color:#24352f;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.dk-say.atk{background:var(--gold);color:#3a2a06}
+.dk-say.def{background:#e2533f;color:#fff}
+.dk-say.fool{background:#2b2b2b;color:#fff}
+.dk-say.win{background:#3fb36d;color:#fff}
+.dk-nm{max-width:100%;font-weight:800;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.dk-tags{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
+.dk-tags .badge{font-size:10px;padding:0 6px}
+.dk-seat.out .dk-avw,.dk-seat.out .dk-nm{opacity:.6}
+
+/* Центр: колода, стол, отбой */
+.dk-mid{min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
+.dk-deck,.dk-bito{width:calc(var(--tw)*1.55);display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff;text-align:center}
+.dk-lbl{font-size:12px;font-weight:800;opacity:.85;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.dk-lbl.m{display:none}
+.dk-pile{position:relative;width:calc(var(--tw)*1.55);height:calc(var(--tw)*1.42 + 6px)}
+.dk-pile .dk-card{--w:var(--tw);position:absolute}
+.dk-deck .trump{left:calc(var(--tw)*.5);top:calc(var(--tw)*.22);rotate:90deg}
+.dk-deck .top{left:0;top:0;box-shadow:2px 2px 0 #5d121b,4px 4px 0 #fbf6ea,5px 5px 0 #5d121b,0 6px 10px rgba(0,0,0,.45)}
+.dk-pile .dk-n{position:absolute;left:calc(var(--tw)*.5 - 16px);bottom:-8px;min-width:32px;z-index:1;background:#fff;color:#1b2a24;border-radius:999px;font-size:13px;font-weight:900;padding:1px 8px;box-shadow:0 2px 5px rgba(0,0,0,.4);text-align:center}
+.dk-bito .dk-card{left:calc(50% - var(--tw)/2);top:0;rotate:var(--a)}
+.dk-suit{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--tw)*.8);color:#fff;opacity:.8}
+.dk-suit.red{color:#ffb3a8}
+.dk-trumpchip{display:inline-flex;align-items:center;gap:4px;background:rgba(0,0,0,.28);border-radius:999px;padding:1px 10px;font-size:12px;font-weight:800}
+.dk-trumpchip b{font-size:16px;line-height:1.2}
+.dk-trumpchip b.red{color:#ff9d90}
+.dk-table{position:relative;min-width:0;height:100%;min-height:0;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:14px 24px;padding:10px;overflow:auto;border-radius:40px}
+.dk-table.taking{background:radial-gradient(ellipse at 50% 50%,rgba(220,60,40,.28),transparent 70%)}
+.dk-empty{margin:0;color:rgba(255,255,255,.5);font-weight:800;font-size:15px}
+.dk-pair{position:relative;width:calc(var(--tw) + 20px);height:calc(var(--tw)*1.42 + 18px)}
+.dk-pair>.dk-card{--w:var(--tw);position:absolute;left:0;top:0;rotate:-5deg}
+.dk-pair>.dk-card.top{left:18px;top:16px;rotate:10deg;box-shadow:0 4px 10px rgba(0,0,0,.5),inset 0 0 0 1px rgba(0,0,0,.14)}
+.dk-card.tgt{cursor:pointer;box-shadow:0 0 0 3px var(--gold),0 0 16px 2px rgba(255,210,87,.7);animation:pulse 1s ease-in-out infinite}
+.dk-banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-5deg);background:var(--gold);color:#3a2a06;font-size:34px;font-weight:900;padding:8px 30px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;letter-spacing:.03em}
+.dk-banner.take{background:#e2533f;color:#fff}
+
+/* Своя рука и кнопки */
+.dkgame .hud{position:relative;flex-wrap:nowrap;align-items:flex-end;justify-content:center;gap:10px}
+.dk-hand{flex:1;min-width:0;display:flex;justify-content:center;padding:30px 180px 22px}
+.dk-slot{flex:0 1 calc(var(--hw)*.6);min-width:12px;position:relative;height:calc(var(--hw)*1.42)}
+.dk-slot:last-child{flex:0 0 var(--hw)}
+.dk-slot:hover{z-index:2}
+.dk-hand .dk-card{--w:var(--hw);cursor:default;rotate:calc(var(--a)*var(--fan,1));translate:0 calc(var(--y)*var(--fan,1) - var(--lift,0px));transform-origin:50% 140%;transition:translate .14s,box-shadow .14s,filter .14s}
+.dk-hand .dk-card.can{--lift:12px;cursor:pointer;box-shadow:0 0 0 3px var(--gold),0 6px 14px rgba(0,0,0,.45)}
+.dk-hand .dk-card.can:hover{--lift:26px}
+.dk-hand .dk-card.sel{--lift:34px;box-shadow:0 0 0 3px #62b6ff,0 0 18px 3px rgba(98,182,255,.6)}
+.dk-hand .dk-card.no{filter:brightness(.72) saturate(.75)}
+.dk-acts{position:absolute;right:8px;bottom:10px;display:flex;flex-direction:column;gap:8px}
+.dk-btn{--bg:#eef3ef;--sh:#9aa8a0;min-width:150px;height:54px;padding:0 24px;border:none;border-radius:999px;font:inherit;font-size:19px;font-weight:900;letter-spacing:.02em;color:#fff;cursor:pointer;background:var(--bg);box-shadow:0 4px 0 var(--sh),0 8px 16px rgba(0,0,0,.4);transition:transform .08s,box-shadow .08s;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.dk-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--sh),0 3px 8px rgba(0,0,0,.4)}
+.dk-btn.take{--bg:linear-gradient(#f37158,#d44b33);--sh:#8e2b1b}
+.dk-btn.pass{--bg:linear-gradient(#4fc97f,#2f9d5a);--sh:#1d6a3b}
+.dk-btn.move{--bg:linear-gradient(#62b0f5,#3a83d0);--sh:#22568f}
+.dk-btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.dkgame .hud .spect{align-self:center}
+
+@media (max-width:960px){
+  body.ingame .dkgame{--tw:clamp(42px,7.2dvh,64px);--hw:clamp(52px,9.6dvh,76px);--sw:16px}
+  body.ingame .dkgame .stage .boardbox.dk-box{padding:12px 10px 12px;border-radius:32px;gap:4px;overflow:hidden;
+    box-shadow:inset 0 0 0 6px #6b4527,inset 0 0 0 8px #a77446,inset 0 0 0 9px #4d2f19,inset 0 0 40px 6px rgba(0,0,0,.4),0 8px 20px rgba(0,0,0,.5)}
+  body.ingame .dk-rivals{padding:6px 0 0;gap:2px}
+  body.ingame .dk-seat{flex:1 1 0}
+  body.ingame .dk-backs{width:64px;height:28px;margin-bottom:-10px}
+  body.ingame .dk-avw .ava{width:40px;height:40px;font-size:17px}
+  body.ingame .dk-cnt{min-width:20px;height:20px;font-size:11px;right:-7px}
+  body.ingame .dk-say{font-size:10px;padding:1px 7px;top:-8px}
+  body.ingame .dk-nm{font-size:12px}
+  body.ingame .dk-tags .badge{font-size:9px;padding:0 4px}
+  body.ingame .dk-mid{gap:4px}
+  body.ingame .dk-table{gap:8px 14px;padding:4px}
+  body.ingame .dk-pair{width:calc(var(--tw) + 14px);height:calc(var(--tw)*1.42 + 12px)}
+  body.ingame .dk-pair>.dk-card.top{left:12px;top:11px}
+  body.ingame .dk-banner{font-size:24px;padding:6px 20px}
+  body.ingame .dkgame .hud{flex-direction:column;align-items:stretch}
+  body.ingame .dkgame .hud>.dk-hand{flex:none;padding:24px 18px 14px}
+  body.ingame .dk-acts{position:static;flex-direction:row;padding:0}
+  body.ingame .dk-slot{flex-basis:calc(var(--hw)*.48)}
+  body.ingame .dk-hand{--fan:.55}
+  body.ingame .dk-btn{flex:1;min-width:0;height:48px;font-size:16px;padding:0 10px}
+}
+@media (max-width:640px){
+  body.ingame .dk-bito{display:none}
+  body.ingame .dk-lbl.m{display:block}
+  body.ingame .dk-mid{grid-template-columns:auto minmax(0,1fr)}
+  body.ingame .dk-deck,body.ingame .dk-pile{width:calc(var(--tw)*1.45)}
+}
+@media (max-width:960px) and (max-height:500px){
+  body.ingame .dkgame{--tw:clamp(36px,11dvh,52px);--hw:clamp(44px,15dvh,62px)}
+  body.ingame .dk-backs{display:none}
+  body.ingame .dk-rivals{padding-top:8px}
+  body.ingame .dkgame .hud>.dk-hand{padding-top:16px}
+  body.ingame .dk-acts{flex-direction:column}
+}
+@media (prefers-reduced-motion:reduce){.dk-hand .dk-card{transition:none}}

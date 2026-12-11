@@ -10,7 +10,7 @@ const M = require("./shared/mukhtar.js");
 const B = require("./shared/bunker.js");
 const F = require("./shared/mafia.js");
 const K = require("./shared/durak.js");
-const { STICKERS } = require("./shared/stickers.js");
+const { STICKERS, SOUND_STICKERS } = require("./shared/stickers.js");
 const { isAction } = require("./shared/common.js");
 const db = require("./db.js");
 
@@ -46,6 +46,7 @@ const STATIC = {
 };
 // Картинки-стикеры из static/ раздаются по /static/<id>.jpeg.
 for (const s of STICKERS) STATIC[`/static/${s.id}.jpeg`] = [`static/${s.id}.jpeg`, "image/jpeg"];
+for (const s of SOUND_STICKERS) STATIC[`/static/sounds/${s.id}.mp3`] = [`static/sounds/${s.id}.mp3`, "audio/mpeg"];
 // Версия клиента — хеш статики на момент запуска. Вкладка, открытая до обновления, увидит другую версию и перезагрузится.
 const BUILD = crypto.createHash("sha256").update(Object.values(STATIC).map(([f]) => fs.readFileSync(path.join(__dirname, f))).join("\0")).digest("hex").slice(0, 12);
 
@@ -58,6 +59,10 @@ const CHAT_MAX = 150, CHAT_LEN = 300, CHAT_GAP_MS = 700;
 const OFFLINE_MS = Number(process.env.OFFLINE_MS) || 60 * 1000;
 const EMOTES = ["Кой!", "Жакшы!", "Ой-бой!", "Рахмат!", "Реванш?", "Быстрее!", "Я тебя запомнил", "АСКААААР", "Нихуя себе", "Вот это поворот!", "Да ладно?!", "Красавчик!", "Это фиаско, братан", "Шайтан!"];
 const STICKER_IDS = new Set(STICKERS.map((s) => s.id));
+const SOUND_IDS = new Set(SOUND_STICKERS.map((s) => s.id));
+// Звуковой стикер слышат все за столом, поэтому один игрок шлёт их не чаще раза в столько.
+const SOUND_GAP_MS = Number(process.env.SOUND_GAP_MS) || 3000;
+const soundAt = new Map();
 // Настройки комнаты, которые переезжают в реванш.
 const KEEP_SETTINGS = ["turnTime", "mods", "mapSize", "target", "head", "talk"];
 // Старые партии «Жайлоо» сохранены без поля game — они дочитываются при загрузке (load) как zhailoo.
@@ -457,9 +462,15 @@ function handle(ws, msg) {
     case "emote": {
       const g = games.get(ws.code);
       if (!g || !ws.playerId) return;
-      if (!EMOTES.includes(msg.e) && !STICKER_IDS.has(msg.e)) return send(ws, { t: "error", message: "Неизвестная эмоция" });
+      if (!EMOTES.includes(msg.e) && !STICKER_IDS.has(msg.e) && !SOUND_IDS.has(msg.e)) return send(ws, { t: "error", message: "Неизвестная эмоция" });
       const pi = seatOf(g, ws.playerId);
       if (pi < 0) return send(ws, { t: "error", message: "Эмоции — только для игроков за столом" });
+      if (SOUND_IDS.has(msg.e)) {
+        const key = `${g.code}:${ws.playerId}`, now = Date.now();
+        if (now - (soundAt.get(key) || 0) < SOUND_GAP_MS) return send(ws, { t: "error", message: "Звуки — не чаще раза в 3 секунды" });
+        soundAt.set(key, now);
+        if (soundAt.size > 5000) for (const [k, t] of soundAt) if (now - t > SOUND_GAP_MS) soundAt.delete(k);
+      }
       for (const c of clients) if (c.code === g.code) send(c, { t: "emote", code: g.code, i: pi, e: msg.e });
       return;
     }

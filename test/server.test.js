@@ -98,6 +98,17 @@ describe("HTTP", () => {
     }
     const img = await fetch(`http://localhost:${PORT}/static/nice.jpeg`);
     assert.equal(img.headers.get("content-type"), "image/jpeg");
+    const { SOUND_STICKERS } = require("../shared/stickers.js");
+    assert.ok(SOUND_STICKERS.length > 0);
+    assert.equal(new Set(SOUND_STICKERS.map((x) => x.id)).size, SOUND_STICKERS.length, "id звуков не повторяются");
+    for (const st of SOUND_STICKERS) {
+      const x = await fetch(`http://localhost:${PORT}/static/sounds/${st.id}.mp3`);
+      assert.equal(x.status, 200, st.id);
+      assert.equal(x.headers.get("content-type"), "audio/mpeg");
+      const size = (await x.arrayBuffer()).byteLength;
+      assert.ok(size > 1000 && size < 200 * 1024, `${st.id}: ${size} байт — короткий клип`);
+      assert.ok(st.gain > 0 && st.gain <= 3 && st.label && st.icon, st.id);
+    }
     assert.equal((await fetch(`http://localhost:${PORT}/server.js`)).status, 404, "исходники сервера не раздаются");
     assert.equal((await fetch(`http://localhost:${PORT}/../db.js`)).status, 404);
   });
@@ -305,6 +316,23 @@ describe("Чат и эмоции", () => {
     a.send({ t: "emote", e: "<script>" });
     await a.error(/Неизвестная эмоция/);
     spy.send({ t: "emote", e: "Кой!" });
+    await spy.error(/только для игроков/);
+    a.close(); spy.close();
+  });
+
+  test("звуковой стикер слышат все за столом, но не чаще раза в 3 секунды", async () => {
+    const a = new Client(), spy = new Client();
+    await a.connect(); await spy.connect();
+    const code = await newRoom(a);
+    spy.send({ t: "open", code });
+    await spy.next((m) => m.t === "opened");
+    a.send({ t: "emote", e: "faah" });
+    assert.equal((await spy.next((m) => m.t === "emote")).e, "faah");
+    a.send({ t: "emote", e: "bruh" });
+    await a.error(/не чаще/);
+    a.send({ t: "emote", e: "Кой!" });
+    assert.equal((await spy.next((m) => m.t === "emote")).e, "Кой!", "обычные эмоции паузой не ограничены");
+    spy.send({ t: "emote", e: "faah" });
     await spy.error(/только для игроков/);
     a.close(); spy.close();
   });

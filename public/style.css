@@ -928,6 +928,11 @@ body.ingame .logp .log{padding-bottom:60px}
 .emopick button.sticker{width:100%;height:auto;aspect-ratio:1;padding:0;overflow:hidden;border-radius:12px;background:var(--panel2)}
 .emopick button.sticker img{width:100%;height:100%;object-fit:cover;display:block}
 .emopick .ewords{display:flex;flex-wrap:wrap;gap:4px}
+.emopick .esounds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.emopick button.snd{height:auto;min-height:52px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;line-height:1.1;font-weight:800}
+.emopick button.snd i{font-style:normal;font-size:20px;line-height:1}
+.emopick button.snd span{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
+.emote.sound b{white-space:nowrap}
 .emopick button:hover:not(:disabled){background:var(--on-bg)}
 .emopick .hint{margin:0}
 .emotes{position:fixed;inset:0;pointer-events:none;z-index:17;overflow:hidden}

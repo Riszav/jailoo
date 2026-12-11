@@ -436,16 +436,43 @@ function soundNotice(old, s) {
 const EMOTES = ["Кой!", "Жакшы!", "Ой-бой!", "Рахмат!", "Реванш?", "Быстрее!", "Я тебя запомнил", "АСКААААР", "Нихуя себе", "Вот это поворот!", "Да ладно?!", "Красавчик!", "Это фиаско, братан", "Шайтан!"];
 const isEmoji = (e) => /^\p{Extended_Pictographic}/u.test(e);
 const stickerById = (id) => STICKERS.find((s) => s.id === id);
+const soundById = (id) => SOUND_STICKERS.find((s) => s.id === id);
+// Звуковые стикеры играют через WebAudio: так у каждого клипа своя громкость (тихие можно усилить).
+// Новый клип обрывает предыдущий, чтобы звуки нескольких игроков не сливались в кашу.
+const clipCache = new Map();
+let clipNow = null;
+async function playClip(id) {
+  const st = soundById(id);
+  if (!st || !soundOn()) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    if (!clipCache.has(id)) clipCache.set(id, fetch(`/static/sounds/${id}.mp3`).then((r) => r.arrayBuffer()).then((b) => actx.decodeAudioData(b)));
+    const buf = await clipCache.get(id).catch((e) => { clipCache.delete(id); throw e; });
+    if (clipNow) try { clipNow.stop(); } catch {}
+    const src = actx.createBufferSource(), g = actx.createGain();
+    g.gain.value = st.gain * 0.8;
+    src.buffer = buf;
+    src.connect(g).connect(actx.destination);
+    src.start();
+    src.stop(actx.currentTime + 5);
+    clipNow = src;
+    src.onended = () => { if (clipNow === src) clipNow = null; };
+  } catch {}
+}
 function showEmote(i, e) {
   const s = game, p = s.players[i];
   if (!p) return;
-  sfx("pop");
-  const el = document.createElement("div"), sticker = stickerById(e);
+  const el = document.createElement("div"), sticker = stickerById(e), snd = soundById(e);
+  if (snd) playClip(e); else sfx("pop");
   el.style.setProperty("--pc", p.color || "var(--gold)");
   el.style.left = `${12 + Math.random() * 60}%`;
   if (sticker) {
     el.className = "emote sticker";
     el.innerHTML = `<img src="/static/${sticker.id}.jpeg" alt="${esc(sticker.label)}" draggable="false"><span>${esc(nameOf(s, i))}</span>`;
+  } else if (snd) {
+    el.className = "emote word sound";
+    el.innerHTML = `<b>${snd.icon} ${esc(snd.label)}</b><span>${esc(nameOf(s, i))}</span>`;
   } else {
     el.className = `emote ${isEmoji(e) ? "big" : "word"}`;
     el.innerHTML = `<b>${esc(e)}</b><span>${esc(nameOf(s, i))}</span>`;
@@ -474,6 +501,8 @@ function renderDock() {
   const unreadTag = unread ? `<b class="dnum">${unread > 9 ? "9+" : unread}</b>` : "";
   const picker = !ui.emoteOpen ? "" : `<div class="panel emopick" role="menu" aria-label="Эмоции">
     <div class="estickers">${STICKERS.map((st) => `<button class="sticker" data-emote="${esc(st.id)}" title="${esc(st.label)}" aria-label="${esc(st.label)}" role="menuitem" ${seat >= 0 ? "" : "disabled"}><img src="/static/${st.id}.jpeg" alt="" loading="lazy" draggable="false"></button>`).join("")}</div>
+    <div class="esounds" aria-label="Звуки">${SOUND_STICKERS.map((st) => `<button class="snd" data-emote="${esc(st.id)}" title="${esc(st.label)} — услышат все за столом" role="menuitem" ${seat >= 0 ? "" : "disabled"}><i>${st.icon}</i><span>${esc(st.label)}</span></button>`).join("")}</div>
+    ${seat >= 0 && !soundOn() ? '<p class="hint">У вас выключен звук — вы стикеры не услышите, остальные услышат</p>' : ""}
     <div class="ewords">${EMOTES.map((e) => `<button class="${isEmoji(e) ? "emo" : "word"}" data-emote="${esc(e)}" role="menuitem" ${seat >= 0 ? "" : "disabled"}>${esc(e)}</button>`).join("")}</div>
     ${seat < 0 ? '<p class="hint">Эмоции — только для игроков за столом</p>' : ""}
   </div>`;

@@ -856,6 +856,9 @@ const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6,
 const die = (n, red, st = "") => `<span class="die ${red ? "r" : ""}" aria-label="${n}" ${st}>${Array.from({ length: 9 }, (_, i) => `<i${PIPS[n].includes(i) ? ' class="p"' : ""}></i>`).join("")}</span>`;
 const pop = (title, body, closable) => `<div class="panel pop"><div class="pop-h"><b>${title}</b>${closable ? `<button class="x" data-panel="" aria-label="Закрыть">×</button>` : ""}</div>${body}</div>`;
 const canSwap = (s, me) => me >= 0 && me === s.cur && s.status === "play" && !s.paused && s.phase === "main" && !s.helperSwapped && swapReady(s, me) && (s.helperPool || []).length > 0;
+// Кнопка броска: когда показана и с какого момента нажимается.
+const ROLL_ARM_MS = 700;
+let rollShown = false, rollArmedAt = 0;
 const devPlayable = (s, me, t) => t !== "vp" && me >= 0 && me === s.cur && s.status === "play" && !s.paused && canPlayDev(s, me, t) && (s.phase === "main" || (t === "knight" && s.phase === "roll"));
 const DEV_DESC = {
   knight: "Перегоните буран на любой участок и заберите случайную карту у игрока, чья юрта или аил стоит на его углу. Три сыгранных батыра дают «Сильнейшую дружину» — 2 очка. Можно сыграть и до броска кубиков.",
@@ -1001,9 +1004,8 @@ function renderGame() {
       mode("road", "road", "Тропа", costOf(s, me, "road"), 15, pc.road),
       mode("settle", "yurt", "Юрта", costOf(s, me, "settle"), 5, pc.settle, pc.settle >= 5 ? "все 5 юрт стоят: улучшите юрту до аила, и она вернётся к вам" : ""),
       mode("city", "ail", "Аил", costOf(s, me, "city"), 4, pc.city, pc.city < 4 && !cityTargets(s, me).length ? "аил ставится на место вашей юрты, а свободных юрт на поле нет" : ""),
-      mine && s.phase === "roll"
-        ? mod(s, "fate") ? ab('data-a="roll"', "fate", "Тянуть карту", true, "", "go pulse", "Тянуть карту из колоды судьбы") : ab('data-a="roll"', "dice", "Бросить кубики", true, "", "go pulse")
-        : ab('data-a="end"', "end", "Завершить ход", can && !s.trade, "", "go"),
+      // Бросок — в строке хода наверху, а не здесь: на месте «Завершить ход» его легко нажать случайно.
+      ab('data-a="end"', "end", "Завершить ход", can && !s.trade, "", "go", mine && s.phase === "roll" ? (mod(s, "fate") ? "Сначала вытяните карту судьбы — кнопка в строке хода" : "Сначала бросьте кубики — кнопка в строке хода") : "Завершить ход"),
     ].join("");
     const helper = P.helper && HELPERS[P.helper] ? `<span class="sep"></span><button class="dc helper ${ui.panel === "helper" ? "sel" : ""} ${canSwap(s, me) ? "can" : ""}" data-panel="helper" title="${esc(HELPERS[P.helper].name)} — ${esc(HELPERS[P.helper].text)}">${ICON("users")}<span class="lb">${esc(HELPERS[P.helper].name)}</span></button>` : "";
     hud = `<div class="panel hand ${over ? "over7" : ""}">${warn}${cards}${devs ? `<span class="sep"></span>${devs}` : ""}${helper}</div><div class="panel acts">${acts}</div>`;
@@ -1021,6 +1023,11 @@ function renderGame() {
     ? `<span class="fate ${rollFx ? "fresh" : ""}"><span class="fdeck" title="Колода судьбы — осталось ${left} ${plural(left, "карта", "карты", "карт")}, перетасуется, когда останется 5">${ICON("fate")}<b>${left}</b></span>${s.dice ? fateCard(s.dice[0], s.dice[1], "", dst) : ""}</span>`
     : s.dice ? `<span class="dice ${rollFx ? "fresh" : ""}">${die(s.dice[0], false, dst)}${die(s.dice[1], true, dst)}<span class="dsum">${s.dice[0] + s.dice[1]}</span></span>` : "";
   const timerTitle = s.phase === "roll" ? (mod(s, "fate") ? "Карта вытянется сама, когда время выйдет" : "Кубики бросятся сами, когда время выйдет") : s.phase === "discard" ? "Время на сброс карт — потом сбросятся случайные" : `Время хода; каждое действие добавляет ${TIMER.bonus} с`;
+  // Кнопка броска появляется в строке хода. Первые мгновения она не нажимается: ход мог прийти, когда палец уже жал на это место.
+  const rollNow = mine && s.status === "play" && s.phase === "roll" && !s.paused;
+  if (rollNow && !rollShown) rollArmedAt = Date.now();
+  rollShown = rollNow;
+  const rollBtn = rollNow ? `<button class="btn green rollbtn" data-a="roll" title="${mod(s, "fate") ? "Тянуть карту из колоды судьбы" : "Бросить кубики"}">${ICON(mod(s, "fate") ? "fate" : "dice")}<span>${mod(s, "fate") ? "Тянуть<span class=\"rb2\"> карту</span>" : "Бросить<span class=\"rb2\"> кубики</span>"}</span></button>` : "";
   const timer = timerEnd != null && s.status === "play" ? `<span class="timer ${s.paused ? "paused" : ""}" id="timer" title="${timerTitle}">${ICON("clock")}<b></b></span>` : "";
   const turnExtra = mine && s.phase === "roadbuilding" ? `<button class="btn small" data-a="endRoads">Закончить караван</button>` : "";
   const players = s.players.map((p, i) => `<div class="pl ${i === s.cur && s.status === "play" ? "cur" : ""}" style="--pc:${p.color}">
@@ -1036,7 +1043,7 @@ function renderGame() {
   $("view").innerHTML = `<div class="game zgame">
     <div class="stage">
       <div class="panel turn ${mine ? "mine" : ""}" style="--pc:${cur.color}">${ava(nameOf(s, s.cur), cur.color)}
-        <div class="txt"><span class="who">${s.status === "over" ? "Игра окончена" : (mine ? "Ваш ход!" : "Ход: " + esc(nameOf(s, s.cur)))}</span><span class="hint">${s.status === "play" ? esc(phaseHint(s, me)) : ""}</span>${turnExtra}</div>${timer}${dice}</div>
+        <div class="txt"><span class="who">${s.status === "over" ? "Игра окончена" : (mine ? "Ваш ход!" : "Ход: " + esc(nameOf(s, s.cur)))}</span><span class="hint">${s.status === "play" ? esc(phaseHint(s, me)) : ""}</span>${turnExtra}</div>${timer}${rollBtn || dice}</div>
       <div class="topr"><span class="chip">Код <span class="code">${esc(s.code)}</span></span>${s.status === "over" && ui.summaryHidden ? `<button class="btn green small" data-a="summary">${ICON("cards")}<span class="tl">Итоги</span></button>` : ""}<button class="btn ghost small" data-a="theme" title="${themeIcon().label}" aria-label="${themeIcon().label}">${themeIcon().html}</button><button class="btn ghost small ${ui.panel === "legend" ? "on" : ""}" data-panel="legend" title="Как читать поле — легенда">${ICON("help")}<span class="tl">Поле</span></button>${pauseBtn}<button class="btn ghost small" data-a="back" title="К списку партий — ваше место остаётся за вами">${ICON("exit")}<span class="tl">Выйти</span></button>${me >= 0 && s.status === "play" ? `<button class="btn ghost small" data-a="abandon" title="Отдать место боту — он будет играть за вас, а вы сможете смотреть и вернуть управление">${ICON("bot")}<span class="tl">Отдать боту</span></button>` : ""}${s.host === myId ? delBtn(s.code) : ""}</div>
       <div class="boardbox">${boardSVG(s, me)}<div class="zoombar"><button data-zoom="in" aria-label="Приблизить" title="Приблизить">+</button><button data-zoom="out" aria-label="Отдалить" title="Отдалить">−</button><button data-zoom="reset" aria-label="Показать всё поле" title="Показать всё поле">${ICON("fit")}</button></div></div>
       ${s.paused ? `<div class="over paused"><div class="panel">${ICON("pause")}<span class="w">Пауза</span><span class="muted">Таймеры и боты стоят. Снять паузу — голосованием игроков.</span></div></div>` : ""}
@@ -1453,6 +1460,7 @@ document.addEventListener("click", async (ev) => {
   if (d.a === "offer") { const a = { type: "offer", give: { ...ui.give }, get: { ...ui.get } }; ui.give = emptyRes(); ui.get = emptyRes(); return act(a); }
   if (d.a === "bank") return act({ type: "bank", give: ui.bg, get: ui.bt });
   if (d.a === "leave") { act({ type: "leave" }); return closeGame(); }
+  if (d.a === "roll" && Date.now() - rollArmedAt < ROLL_ARM_MS) return;
   if (d.a) return act({ type: d.a });
 });
 // Несохранённое имя переживает перерисовку, даже если фокус ушёл на другую кнопку.

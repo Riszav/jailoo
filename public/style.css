@@ -295,6 +295,16 @@ svg.board{width:100%;height:100%;display:block;touch-action:manipulation;filter:
 .timer.low{background:var(--red);color:#fff;animation:pulse .6s ease-in-out infinite}
 .timer.paused{opacity:.6}
 .ab.pulse{animation:rollme 1s ease-in-out infinite}
+.zgame .turn .rollbtn{margin-left:auto;flex:none;white-space:nowrap;animation:rollme 1s ease-in-out infinite}
+.timer+.rollbtn{margin-left:6px}
+.zgame .turn .rollbtn .ic{animation:wobble 1s ease-in-out infinite}
+.zgame .turn:has(.rollbtn){max-width:min(600px,100%)}
+.zgame .turn:has(.rollbtn) .txt{flex:1 1 auto}
+@media (max-width:960px){
+  .zgame .turn:has(.rollbtn) .hint{display:none}
+  body.ingame .zgame .turn .rollbtn{padding:6px 12px;font-size:14px}
+}
+@media (max-width:480px){.zgame .turn .rollbtn .rb2{display:none}}
 .ab.pulse .ic{animation:wobble 1s ease-in-out infinite}
 @keyframes rollme{50%{transform:scale(1.08);box-shadow:0 4px 0 var(--green-sh),0 0 0 5px rgba(92,184,92,.45)}}
 @keyframes wobble{25%{transform:rotate(-14deg)}75%{transform:rotate(14deg)}}

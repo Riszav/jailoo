@@ -372,7 +372,7 @@ function mPlayerRows(s, me) {
     const cards = p.role !== "cave" ? `<span title="Карт в руке">${ICON("cards")}${p.handCount ?? p.hand.length}</span>` : "";
     const wh = p.whispered != null ? `<span class="mwh" title="Шептался у пещеры «${esc(s.caves[p.whispered].name)}»">🤫 ${esc(s.caves[p.whispered].name)}</span>` : "";
     return `<div class="pl mpl ${ui.mpl === i ? "open" : ""} ${i === s.cur && s.status === "play" ? "cur" : ""} ${p.role}" style="--pc:${p.color}" data-mpl="${i}">${ava(nameOf(s, i), p.color)}
-      <div style="min-width:0"><div class="nm"><span>${esc(nameOf(s, i))}</span>${i === me ? '<span class="badge">вы</span>' : ""}${offTag(s, i)}${p.bot ? `<span class="badge" title="Бот — сложность: ${LEVEL_RU[p.level || "medium"]}">бот</span>` : ""}</div>
+      <div style="min-width:0"><div class="nm"><span>${esc(nameOf(s, i))}</span>${i === me ? '<span class="badge">вы</span>' : ""}${offTag(s, i)}${p.bot ? `<span class="badge" title="Бот — сложность: ${COMMON.LEVEL_RU[p.level || "medium"]}">бот</span>` : ""}</div>
         <div class="pstats">${role}${lambs}${cards}${wh}</div>
         ${mPlayedStrip(s, p)}</div>
       <span class="vp" title="Очки${p.role !== "dog" ? " — волк получит их, только если его пещеру заполнят" : ""}">${p.score}<small>очк.</small></span>
@@ -520,10 +520,10 @@ function mSummaryHTML(s, me) {
   const table = `<div class="tablewrap"><table class="sumtable"><thead><tr><th>Место</th><th>Игрок</th><th>Итог</th><th>Очки</th><th>Пещера</th><th>Ягнята</th><th>Охота</th><th>Рейтинг</th></tr></thead><tbody>
     ${rows.map((r) => { const p = s.players[r.i]; return `<tr class="${r.i === me ? "mine" : ""}">
       <td class="pl-n">${r.place <= 3 ? `<span class="medal m${r.place}">${r.place}</span>` : r.place}</td>
-      <td><span class="who2">${ava(nm(r.i), p.color, "sm")}<span>${esc(nm(r.i))}${p.bot && !p.was ? `<small>бот · ${LEVEL_RU[p.level || "medium"]}</small>` : p.was ? "<small>доигрывал бот</small>" : ""}</span></span></td>
+      <td><span class="who2">${ava(nm(r.i), p.color, "sm")}<span>${esc(nm(r.i))}${p.bot && !p.was ? `<small>бот · ${COMMON.LEVEL_RU[p.level || "medium"]}</small>` : p.was ? "<small>доигрывал бот</small>" : ""}</span></span></td>
       <td>${roleRu(r)}</td><td><b class="bigvp">${r.vp}</b></td><td class="tn">${r.sc.cave}</td><td class="tn">${r.sc.lambs}</td><td class="tn">${r.sc.hunt}</td><td class="tn">${rating(r)}</td></tr>`; }).join("")}
   </tbody></table></div>`;
-  const info = [s.how === "full" ? "все пещеры заполнены" : "волков на тропе не осталось", `${s.round} ${plural(s.round, "раунд", "раунда", "раундов")}`, s.startedAt && s.endedAt && fmtDur(s.endedAt - s.startedAt), ...Object.keys(MU.MODS).filter((k) => mod(s, k)).map((k) => MU.MODS[k].name)].filter(Boolean).join(" · ");
+  const info = [s.how === "full" ? "все пещеры заполнены" : "волков на тропе не осталось", `${s.round} ${plural(s.round, "раунд", "раунда", "раундов")}`, s.startedAt && s.endedAt && fmtDur(s.endedAt - s.startedAt), ...Object.keys(MU.MODS).filter((k) => COMMON.mod(s, k)).map((k) => MU.MODS[k].name)].filter(Boolean).join(" · ");
   const my = me >= 0 && s.ratings?.[me];
   return `<div class="over sum"><div class="panel">
     <div class="sum-h">${ava(nm(s.winner), W.color)}<div><span class="w">${s.winner === me ? "Вы победили!" : `${esc(nm(s.winner))} побеждает!`}</span><span class="muted">${info}</span></div></div>

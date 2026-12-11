@@ -1,11 +1,12 @@
 // Правила «Кочёвки»: квадратные тайлы, чабаны и сезоны. Общий модуль для сервера (require) и браузера (глобальный NOMAD).
 (function (root) {
 "use strict";
+const C=typeof module!=="undefined"?require("./common.js"):root.COMMON;
+const {LEVELS,shuffle,pick,plural}=C;
 const COLORS=["#d8402f","#2f6fd6","#2f9a4c","#e9b31c","#30323b","#e0609d"];
 const COLOR_RU=["красный","синий","зелёный","жёлтый","чёрный","розовый"];
 const BOT_NAMES=["Бот Айбек","Бот Нургуль","Бот Талант","Бот Жылдыз","Бот Бакыт"];
 const MAX_PLAYERS=6;
-const LEVELS=["easy","medium","hard"];
 const SUPPLY=7;
 const TARGETS=[0,60,100,150];
 const TURN_TIMES=[0,60,90,120];
@@ -18,8 +19,6 @@ const MODS={
 };
 const KIND_RU={ail:"Аил",trail:"Тропа",kurgan:"Курган",pasture:"Пастбище",river:"Река"};
 const DX=[0,1,0,-1],DY=[-1,0,1,0];
-const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
-const pick=a=>a[Math.floor(Math.random()*a.length)];
 const key=(x,y)=>x+","+y;
 
 // Тайл: края по часовой с севера (A — аил, T — тропа, P — пастбище, R — река) и группы сторон,
@@ -229,7 +228,6 @@ const supplyLeft=(s,pi)=>SUPPLY-s.chabans.filter(c=>c.p===pi&&!c.big).length;
 const berkutLeft=(s,pi)=>!!(s.mods&&s.mods.berkut)&&!s.chabans.some(c=>c.p===pi&&c.big);
 const statsOf=()=>({ail:0,trail:0,kurgan:0,pasture:0});
 function addLog(s,t){s.log.push(t);if(s.log.length>60)s.log.splice(0,s.log.length-60);}
-const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?b:c;
 const tilesRu=n=>`${n} ${plural(n,"тайл","тайла","тайлов")}`;
 const describe=g=>{
   if(g.type==="ail")return tilesRu(g.tiles.size)+(g.orn?`, орнаментов: ${g.orn}`:"");
@@ -348,31 +346,33 @@ function results(s){
   return order;
 }
 
+// Что видит игрок: скрыт только порядок тайлов в мешке.
+function view(s){
+  if(s.status!=="play")return structuredClone(s);
+  return {...s,deck:[],deckCount:s.deck.length};
+}
+
+// Что общему коду лобби и мест за столом нужно знать об этой игре.
+const G={MAX_PLAYERS,BOT_NAMES,TURN_TIMES,MODS,newPlayer,levels:true};
+
 function apply(s0,actor,a){
   const s=structuredClone(s0);
   const pi=s.players.findIndex(p=>p.id===actor);
   const need=(c,m)=>{if(!c)throw new Error(m);};
   const t=a.type;
   if(s.status==="lobby"){
-    if(t==="join"){need(pi<0,"Вы уже в игре");need(s.players.length<MAX_PLAYERS,"Мест нет");s.players.push(newPlayer(actor,false));return s;}
-    if(t==="leave"){need(pi>=0,"Вы не в игре");s.players.splice(pi,1);
-      if(s.host===actor){const h=s.players.find(p=>!p.bot);if(!h)return null;s.host=h.id;}return s;}
-    need(s.host===actor,"Это может только создатель игры");
-    if(t==="addBot"){need(s.players.length<MAX_PLAYERS,"Мест нет");const used=s.players.map(p=>p.name);
-      const b=newPlayer("bot-"+Math.random().toString(36).slice(2,8),true,BOT_NAMES.find(n=>!used.includes(n))||"Бот");
-      b.level=LEVELS.includes(a.level)?a.level:"medium";s.players.push(b);return s;}
-    if(t==="setBotLevel"){const b=s.players[a.i];need(b&&b.bot,"Это не бот");need(LEVELS.includes(a.level),"Неизвестная сложность");b.level=a.level;return s;}
-    if(t==="setTimer"){need(TURN_TIMES.includes(a.seconds),"Неизвестный таймер");s.turnTime=a.seconds;return s;}
-    if(t==="setMod"){need(MODS[a.mod],"Неизвестное дополнение");s.mods={...s.mods,[a.mod]:!!a.on};return s;}
+    {const r=C.lobby(G,s,actor,a);if(r!==C.PASS)return r;}
     if(t==="setTarget"){need(TARGETS.includes(a.target),"Неизвестная цель");s.target=a.target;return s;}
-    if(t==="kick"){const k=s.players[a.i];need(k&&k.id!==actor,"Нельзя");s.players.splice(a.i,1);return s;}
     if(t==="start"){
       need(s.players.length>=2,"Нужно минимум 2 игрока");
       const deck=[];
       TILES.forEach((d,i)=>{if(d.n&&(!d.mod||s.mods[d.mod]))for(let k=0;k<d.n;k++)deck.push(i);});
       shuffle(deck);
-      // Буран не приходит в первые ходы.
-      for(let i=deck.length-1;i>=deck.length-6;i--)if(TILES[deck[i]].storm){const j=Math.floor(Math.random()*(deck.length-6));[deck[i],deck[j]]=[deck[j],deck[i]];}
+      // Буран не приходит в первые ходы: меняется местами с обычным тайлом из глубины мешка.
+      for(let i=deck.length-1;i>=deck.length-6;i--)if(TILES[deck[i]].storm){
+        const calm=[];for(let j=0;j<deck.length-6;j++)if(!TILES[deck[j]].storm)calm.push(j);
+        const j=pick(calm);[deck[i],deck[j]]=[deck[j],deck[i]];
+      }
       const shift=Math.floor(Math.random()*s.players.length);
       s.players=s.players.slice(shift).concat(s.players.slice(0,shift));
       s.players.forEach((p,i)=>{p.color=COLORS[i];p.score=0;p.sc=statsOf();});
@@ -387,33 +387,7 @@ function apply(s0,actor,a){
     throw new Error("Игра ещё не началась");
   }
   need(s.status==="play","Игра окончена");
-  if(t==="reclaim"){
-    const bi=s.players.findIndex(p=>p.bot&&p.was===actor);need(pi<0&&bi>=0,"Нет места, которое можно вернуть");
-    const B=s.players[bi];Object.assign(B,{bot:false,id:actor,name:""});delete B.was;delete B.level;
-    addLog(s,`@${bi} возвращается в игру`);return s;
-  }
-  need(pi>=0,"Вы зритель");
-  if(t==="pause"){
-    const humans=s.players.filter(p=>!p.bot).length,needN=Math.floor(humans/2)+1;
-    let v=s.pauseVote;
-    if(!v){need(a.yes,"Голосования нет");v=s.pauseVote={to:!s.paused,by:pi,yes:[],no:[]};
-      if(humans>1)addLog(s,`@${pi} предлагает ${v.to?"поставить паузу":"продолжить игру"}`);}
-    need(!v.yes.includes(pi)&&!v.no.includes(pi),"Вы уже проголосовали");
-    (a.yes?v.yes:v.no).push(pi);
-    if(v.yes.length>=needN){s.paused=v.to;s.pauseVote=null;addLog(s,v.to?"Игра на паузе":"Игра продолжается");}
-    else if(v.no.length>humans-needN){s.pauseVote=null;addLog(s,"Голосование за паузу не прошло");}
-    return s;
-  }
-  if(t==="abandon"){
-    const name=(s.names&&s.names[actor])||`Игрок ${pi+1}`;
-    Object.assign(s.players[pi],{bot:true,level:"medium",name:`${name} (бот)`,id:"bot-"+Math.random().toString(36).slice(2,8),was:actor});
-    if(s.pauseVote){s.pauseVote.yes=s.pauseVote.yes.filter(i=>i!==pi);s.pauseVote.no=s.pauseVote.no.filter(i=>i!==pi);}
-    addLog(s,`${name} выходит из игры, место занимает бот @${pi}`);
-    const human=s.players.find(p=>!p.bot);
-    if(!human&&!s.players.some(p=>p.was))return null;
-    if(human&&s.host===actor)s.host=human.id;
-    return s;
-  }
+  {const r=C.seat(G,s,actor,a,addLog);if(r!==C.PASS)return r;}
   need(!s.paused,"Игра на паузе");
   need(pi===s.cur,"Сейчас не ваш ход");
   need(t==="turn"&&s.phase==="place"&&s.tile!=null,"Неизвестное действие");
@@ -506,6 +480,6 @@ function timeoutStep(s){return apply(s,s.players[s.cur].id,{type:"turn",...botMo
 
 const api={COLORS,COLOR_RU,MAX_PLAYERS,LEVELS,SUPPLY,TARGETS,TURN_TIMES,TIMER,MODS,KIND_RU,TILES,INST,DX,DY,
   slotPt,fits,placements,analyze,complete,value,occupancy,preview,supplyLeft,berkutLeft,describe,
-  newPlayer,newGame,apply,results,botPending,botStep,botMove,turnKey,phaseTime,timeoutStep};
+  newPlayer,newGame,apply,view,results,botPending,botStep,botMove,turnKey,phaseTime,timeoutStep};
 if(typeof module!=="undefined")module.exports=api;else root.NOMAD=api;
 })(this);

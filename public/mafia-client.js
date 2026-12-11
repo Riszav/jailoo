@@ -26,13 +26,13 @@ function mafAction(s, me, i) {
   if (s.phase === "night") {
     const N = s.night || {};
     // Дон сначала голосует за жертву, потом ищет шерифа.
-    if (P.role === "don" && mod(s, "don") && N.kill?.[me] !== undefined && N.check?.[me] === undefined) return MF.isMafia(T) ? null : ["check", "Проверить"];
+    if (P.role === "don" && COMMON.mod(s, "don") && N.kill?.[me] !== undefined && N.check?.[me] === undefined) return MF.isMafia(T) ? null : ["check", "Проверить"];
     if (MF.isMafia(P) && !MF.isMafia(T)) return ["kill", N.kill?.[me] === i ? "Цель ✓" : "Убить"];
     if (P.role === "doctor") {
       if ((P.lastHeal === i && P.lastHealDay === s.day - 1) || (i === me && P.selfHeal)) return null;
       return ["heal", N.heal === i ? "Лечу ✓" : "Лечить"];
     }
-    if ((P.role === "sheriff" || (P.role === "don" && mod(s, "don"))) && i !== me && N.check?.[me] === undefined && !(P.role === "don" && MF.isMafia(T))) return ["check", "Проверить"];
+    if ((P.role === "sheriff" || (P.role === "don" && COMMON.mod(s, "don"))) && i !== me && N.check?.[me] === undefined && !(P.role === "don" && MF.isMafia(T))) return ["check", "Проверить"];
     return null;
   }
   if (s.phase === "speech" && s.cur === me && P.nominated == null && i !== me && !s.noms.includes(i)) return ["nominate", "Выставить"];
@@ -47,7 +47,7 @@ function mafHint(s, me) {
   if (s.phase === "night") {
     if (!P) return "Город спит";
     const N = s.night || {};
-    if (MF.isMafia(P)) return N.kill?.[me] !== undefined ? (P.role === "don" && mod(s, "don") && N.check?.[me] === undefined ? "Теперь проверьте, кто шериф" : "Ждём остальных — цель можно сменить") : "Выберите жертву вместе со своими — чат «Мафия»";
+    if (MF.isMafia(P)) return N.kill?.[me] !== undefined ? (P.role === "don" && COMMON.mod(s, "don") && N.check?.[me] === undefined ? "Теперь проверьте, кто шериф" : "Ждём остальных — цель можно сменить") : "Выберите жертву вместе со своими — чат «Мафия»";
     if (P.role === "doctor") return N.heal != null ? "Ждём утра — можно передумать" : "Кого лечите этой ночью?";
     if (P.role === "sheriff") return N.check?.[me] !== undefined ? "Проверка сделана, ждём утра" : "Кого проверяете этой ночью?";
     return "Город спит. Ждите утра";
@@ -120,7 +120,7 @@ const MAFSTEPS = [
 function mafSummaryHTML(s, me) {
   if (me < 0) me = s.players.findIndex((p) => p.was === myId);
   const town = s.winTeam === "town", won = me >= 0 && (s.winners || []).includes(me), my = me >= 0 && s.ratings?.[me];
-  const info = [`${s.day} ${plural(s.day, "день", "дня", "дней")}`, s.startedAt && s.endedAt && fmtDur(s.endedAt - s.startedAt), ...Object.keys(MF.MODS).filter((k) => mod(s, k)).map((k) => MF.MODS[k].name)].filter(Boolean).join(" · ");
+  const info = [`${s.day} ${plural(s.day, "день", "дня", "дней")}`, s.startedAt && s.endedAt && fmtDur(s.endedAt - s.startedAt), ...Object.keys(MF.MODS).filter((k) => COMMON.mod(s, k)).map((k) => MF.MODS[k].name)].filter(Boolean).join(" · ");
   const rows = s.players.map((p, i) => i).sort((a, b) => (s.winners.includes(b) - s.winners.includes(a))).map((i) => {
     const p = s.players[i], x = s.ratings?.[i];
     return `<tr class="${i === me ? "mine" : ""}"><td><span class="who2">${ava(nameOf(s, i), p.color, "sm")}<span>${esc(nameOf(s, i))}</span></span></td>

@@ -1,3 +1,8 @@
+// Правила «Жайлоо» и общие помощники берём из модулей явно: глобальных имён у модулей правил нет.
+const { RES, RES_RU, COST, DEV_RU, DEV_HINT, COLORS, MAX_PLAYERS, BOARD, MAP_SIZES, TURN_TIMES, TIMER, MODS, LEADER_VP, HELPERS, emptyRes, sum, has, pips, gOf,
+  tradeBanned, costOf, discardLimit, canRob, swapReady, mapRadius, ownerAt, countPieces, settleTargets, roadTargets, cityTargets, ratio, vp, resText,
+  robberHexes, results, canPlayDev } = ZHAILOO;
+const { LEVELS, LEVEL_RU, mod } = COMMON;
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const store = {
@@ -488,7 +493,7 @@ function sendChat() {
 
 // Игры сайта: название, подпись в комнате и модуль правил (цвета, дополнения, число мест).
 const GKIND = {
-  zhailoo: { name: "Жайлоо", sub: "кубики и ресурсы, 2–8", rules: () => ({ COLORS, MODS, MAX_PLAYERS }) },
+  zhailoo: { name: "Жайлоо", sub: "кубики и ресурсы, 2–8", rules: () => ZHAILOO },
   nomad: { name: "Кочёвка", sub: "тайлы и чабаны, 2–6", rules: () => NOMAD },
   mukhtar: { name: "Мухтар", sub: "погоня и предательство, 2–6", rules: () => MUKHTAR },
   bunker: { name: "Бункер", sub: "спор и голосование, 4–12", rules: () => BUNKER },
@@ -507,7 +512,9 @@ const MSTEPS = [
 function renderLobby() {
   document.title = "Жайлоо";
   document.body.classList.remove("ingame");
-  const isMine = (g) => g.host === myId || g.players.some((p) => p.id === myId);
+  // Своя партия — и та, где за вас сейчас играет бот: из неё можно вернуться за стол.
+  const isMine = (g) => g.host === myId || g.players.some((p) => p.id === myId || p.was === myId);
+  const away = (g) => g.status === "play" && g.players.some((p) => p.bot && p.was === myId);
   const open = games.filter((g) => g.status === "lobby" && !isMine(g));
   const playing = games.filter((g) => g.status === "play");
   const mine = games.filter(isMine);
@@ -515,7 +522,7 @@ function renderLobby() {
     <span class="avatars">${g.players.map((p, i) => ava(p.name, K.rules().COLORS[i], "sm")).join("")}</span>
     <span class="names"><span class="badge game-${k}">${K.name}</span> ${g.status === "lobby" ? '<span class="badge">ждёт игроков</span> ' : ""}${(g.mods || []).map((m) => `<span class="badge" title="${esc(K.rules().MODS[m]?.text || "")}">${esc(K.rules().MODS[m]?.name || m)}</span> `).join("")}${g.players.map((p) => esc(p.name)).join(", ")}</span>
     <span class="seats">${g.players.length}/${K.rules().MAX_PLAYERS}</span>
-    <span class="row"><button class="btn small ${cls}" data-open="${esc(g.code)}">${label}</button>${g.host === myId ? delBtn(g.code, true) : ""}</span></div>`; };
+    <span class="row"><button class="btn small ${cls}" data-open="${esc(g.code)}" ${label === "Вернуться" ? 'data-back="1" title="Вернуться за стол — бот отдаст вам место со всем, что успел"' : ""}>${label}</button>${g.host === myId ? delBtn(g.code, true) : ""}</span></div>`; };
   const nomad = ui.gk === "nomad";
   if (nomad) nEnsureDefs();
   const nsteps = [
@@ -570,7 +577,7 @@ function renderLobby() {
     </section>
     <section class="sec" id="sec-rooms">
       <h2>Комнаты</h2>
-      ${mine.length ? `<div class="panel rooms"><div class="rooms-h"><h3>Ваши игры</h3></div>${mine.map((g) => row(g, "Продолжить", "green")).join("")}</div>` : ""}
+      ${mine.length ? `<div class="panel rooms"><div class="rooms-h"><h3>Ваши игры</h3></div>${mine.map((g) => row(g, away(g) ? "Вернуться" : "Продолжить", "green")).join("")}</div>` : ""}
       <div class="panel rooms"><div class="rooms-h"><h3>Ждут игроков</h3><button class="btn small blue" data-a="create">Создать комнату</button></div>
         ${open.length ? open.map((g) => row(g, "Войти", "blue")).join("") : `<p class="empty">Открытых комнат нет. Создайте свою и позовите друзей или сыграйте с ботами.</p>`}</div>
     </section>
@@ -994,7 +1001,7 @@ function renderGame() {
       <span class="vp" title="Победные очки">${vp(s, i, i === me || s.status === "over")}<small>очк.</small></span></div>`).join("");
   const pauseBtn = me >= 0 && s.status === "play" && !s.pauseVote ? `<button class="btn ghost small" data-pause="1" title="${s.paused ? "Продолжить — снять паузу голосованием" : "Пауза — ставится голосованием игроков"}">${ICON(s.paused ? "play" : "pause")}<span class="tl">${s.paused ? "Продолжить" : "Пауза"}</span></button>` : "";
 
-  $("view").innerHTML = `<div class="game">
+  $("view").innerHTML = `<div class="game zgame">
     <div class="stage">
       <div class="panel turn ${mine ? "mine" : ""}" style="--pc:${cur.color}">${ava(nameOf(s, s.cur), cur.color)}
         <div class="txt"><span class="who">${s.status === "over" ? "Игра окончена" : (mine ? "Ваш ход!" : "Ход: " + esc(nameOf(s, s.cur)))}</span><span class="hint">${s.status === "play" ? esc(phaseHint(s, me)) : ""}</span>${turnExtra}</div>${timer}${dice}</div>
@@ -1076,7 +1083,7 @@ function summaryHTML(s, me) {
   </div></div>`;
 }
 
-function openGame(code) {
+function openGame(code, back = false) {
   code = String(code).trim().toUpperCase();
   if (!/^[A-Z0-9]{4,6}$/.test(code)) return toast("Код игры — 5 букв и цифр");
   currentCode = code;
@@ -1088,7 +1095,7 @@ function openGame(code) {
   ui.chatOpen = false;
   ui.chatSeen = 0;
   chatLog = [];
-  send({ t: "open", code });
+  send({ t: "open", code, ...(back ? { reclaim: true } : {}) });
 }
 // Последнее состояние партии держим в sessionStorage вкладки: после перезагрузки сразу рисуем игру,
 // не дожидаясь сервера, а живое состояние приходит следом и заменяет его.
@@ -1343,7 +1350,7 @@ document.addEventListener("click", async (ev) => {
     return send({ t: "create", game: ui.gk });
   }
   if (d.a === "joincode") return openGame($("joincode").value || "");
-  if (d.open) return openGame(d.open);
+  if (d.open) return openGame(d.open, d.back === "1");
   if (d.a === "back") return closeGame();
   if (d.copy) {
     try { await navigator.clipboard.writeText(d.copy); toast("Ссылка скопирована"); }

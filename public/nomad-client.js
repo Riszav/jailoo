@@ -229,9 +229,9 @@ function nPlayerRows(s, me) {
     const left = NM.supplyLeft(s, i), pct = Math.min(100, Math.round((p.score / (target || lead)) * 100));
     const toGo = target ? Math.max(0, target - p.score) : null;
     return `<div class="pl npl ${i === s.cur && s.status === "play" ? "cur" : ""}" style="--pc:${p.color}">${ava(nameOf(s, i), p.color)}
-      <div style="min-width:0"><div class="nm"><span>${esc(nameOf(s, i))}</span>${i === me ? '<span class="badge">вы</span>' : ""}${offTag(s, i)}${p.bot ? `<span class="badge" title="Бот — сложность: ${LEVEL_RU[p.level || "medium"]}">бот · ${LEVEL_RU[p.level || "medium"]}</span>` : ""}</div>
+      <div style="min-width:0"><div class="nm"><span>${esc(nameOf(s, i))}</span>${i === me ? '<span class="badge">вы</span>' : ""}${offTag(s, i)}${p.bot ? `<span class="badge" title="Бот — сложность: ${COMMON.LEVEL_RU[p.level || "medium"]}">бот · ${COMMON.LEVEL_RU[p.level || "medium"]}</span>` : ""}</div>
         <div class="nbar" title="${target ? `${p.score} из ${target} очков` : `${p.score} очков — полоса относительно лидера`}"><i style="width:${pct}%"></i></div>
-        <div class="pstats"><span title="Свободные чабаны — ${left} из ${NM.SUPPLY}">${nFigIcon(p.color)}${left}</span>${mod(s, "berkut") ? `<span class="${NM.berkutLeft(s, i) ? "" : "used"}" title="Беркутчи — ${NM.berkutLeft(s, i) ? "дома, можно поставить" : "уже на поле"}">${nFigIcon(p.color, { big: true })}</span>` : ""}${toGo != null ? `<span class="${toGo <= 15 ? "hl" : ""}" title="Сколько осталось до цели">до цели ${toGo}</span>` : ""}</div></div>
+        <div class="pstats"><span title="Свободные чабаны — ${left} из ${NM.SUPPLY}">${nFigIcon(p.color)}${left}</span>${COMMON.mod(s, "berkut") ? `<span class="${NM.berkutLeft(s, i) ? "" : "used"}" title="Беркутчи — ${NM.berkutLeft(s, i) ? "дома, можно поставить" : "уже на поле"}">${nFigIcon(p.color, { big: true })}</span>` : ""}${toGo != null ? `<span class="${toGo <= 15 ? "hl" : ""}" title="Сколько осталось до цели">до цели ${toGo}</span>` : ""}</div></div>
       <span class="vp ${got ? "bump" : ""}" title="Очки" ${got ? fxDelay(scoreFx) : ""}>${p.score}<small>очк.</small>${got ? `<b class="vplus" ${fxDelay(scoreFx)}>+${got}</b>` : ""}</span></div>`;
   }).join("");
 }
@@ -309,7 +309,7 @@ function nRulesHTML(s) {
     mods: `<p>Дополнения включает создатель комнаты до старта.${s ? " Включённые в этой партии отмечены." : ""}</p>
       ${Object.entries(NM.MODS).map(([k, m]) => {
         const more = { river: "Река выкладывается сама в начале партии, в мешке её тайлов нет. Река не объект: чабана на неё не поставить, но она делит траву на разные пастбища. Мост — это тропа поперёк реки.", berkut: "Беркутчи один на игрока. Ставится вместо обычного чабана кнопкой «Беркутчи», домой возвращается как обычный и может кочевать. Один обычный чабан против беркутчи проигрывает (1 против 2), двое обычных — ничья.", caravan: "В мешке 5 тайлов с верблюдами. Даже если на тропе несколько караванов, удвоение одно. На недостроенную в конце тропу караван не влияет.", buran: "Буран не приходит в первые 6 ходов. Когда он вытянут, все чабаны с пастбищ уходят домой без очков, и сразу тянется следующий тайл. Не держите на траве слишком много чабанов." }[k];
-        const on = s && mod(s, k);
+        const on = s && COMMON.mod(s, k);
         return `<div class="nmod ${on ? "on" : ""}"><b>${m.name}</b>${on ? '<span class="badge">включено</span>' : ""}<p>${m.text}</p><p class="hint">${more}</p></div>`;
       }).join("")}`,
     tips: `<h4>Что на экране</h4>
@@ -359,12 +359,12 @@ function renderNomad() {
     const acts = [
       ab('data-nact="rotl"', `<span class="nrot-ic">⟲</span>`, "Повернуть", mine, "", "Повернуть против часовой (Shift+R)"),
       ab('data-nact="rotr"', `<span class="nrot-ic">⟳</span>`, "Повернуть", mine, "", "Повернуть по часовой (R)"),
-      mod(s, "berkut") ? ab('data-nact="big"', nFigIcon(P.color, { big: true }), "Беркутчи", mine && big && n && n.move == null, n && n.big ? "on" : "", big ? "Беркутчи — большой чабан, в споре за объект считается за двоих. Включите и выберите кружок" : "Беркутчи уже на поле") : "",
+      COMMON.mod(s, "berkut") ? ab('data-nact="big"', nFigIcon(P.color, { big: true }), "Беркутчи", mine && big && n && n.move == null, n && n.big ? "on" : "", big ? "Беркутчи — большой чабан, в споре за объект считается за двоих. Включите и выберите кружок" : "Беркутчи уже на поле") : "",
       ab('data-nact="cancel"', ICON("exit"), "Отмена", mine && !!n, "", "Убрать тайл и выбрать другое место (Esc)"),
       ab('data-nact="ok"', ICON("end"), okLabel, mine && !!n, "go", "Закончить ход (Enter)"),
     ].join("");
     hud = `<div class="panel nhand">${card}<div class="ninfo"><b>${mine ? "Ваш тайл" : s.status === "play" ? `Тайл: ${esc(nameOf(s, s.cur))}` : "Игра окончена"}</b><span class="nleft" title="Сколько тайлов осталось в мешке">${ICON("cards")}<b>${left}</b> ${plural(left, "тайл", "тайла", "тайлов")} в мешке</span>${gains ? `<span class="ngains">Этот тайл даст: ${gains}</span>` : ""}</div>
-      <span class="sep"></span><div class="nsup" title="Ваши чабаны: дома ${sup} из ${NM.SUPPLY}">${figs}${mod(s, "berkut") ? `<span class="nsup-big ${big ? "" : "used"}">${nFigIcon(P.color, { big: true })}</span>` : ""}</div></div>
+      <span class="sep"></span><div class="nsup" title="Ваши чабаны: дома ${sup} из ${NM.SUPPLY}">${figs}${COMMON.mod(s, "berkut") ? `<span class="nsup-big ${big ? "" : "used"}">${nFigIcon(P.color, { big: true })}</span>` : ""}</div></div>
       <div class="panel acts">${acts}</div>`;
   } else {
     const mySeat = s.status === "play" ? s.players.findIndex((p) => p.bot && p.was === myId) : -1;
@@ -419,10 +419,10 @@ function nSummaryHTML(s, me) {
   const table = `<div class="tablewrap"><table class="sumtable"><thead><tr><th>Место</th><th>Игрок</th><th>Очки</th><th>Аилы</th><th>Тропы</th><th>Курганы</th><th>Пастбища</th><th>Рейтинг</th></tr></thead><tbody>
     ${rows.map((r) => { const p = s.players[r.i]; return `<tr class="${r.i === me ? "mine" : ""}">
       <td class="pl-n">${r.place <= 3 ? `<span class="medal m${r.place}">${r.place}</span>` : r.place}</td>
-      <td><span class="who2">${ava(nm(r.i), p.color, "sm")}<span>${esc(nm(r.i))}${p.bot && !p.was ? `<small>бот · ${LEVEL_RU[p.level || "medium"]}</small>` : p.was ? "<small>доигрывал бот</small>" : ""}</span></span></td>
+      <td><span class="who2">${ava(nm(r.i), p.color, "sm")}<span>${esc(nm(r.i))}${p.bot && !p.was ? `<small>бот · ${COMMON.LEVEL_RU[p.level || "medium"]}</small>` : p.was ? "<small>доигрывал бот</small>" : ""}</span></span></td>
       <td><b class="bigvp">${r.vp}</b></td><td class="tn">${r.sc.ail}</td><td class="tn">${r.sc.trail}</td><td class="tn">${r.sc.kurgan}</td><td class="tn">${r.sc.pasture}</td><td class="tn">${rating(r)}</td></tr>`; }).join("")}
   </tbody></table></div>`;
-  const info = [`${Object.keys(s.tiles).length} тайлов на поле`, s.startedAt && s.endedAt && fmtDur(s.endedAt - s.startedAt), s.target ? `цель ${s.target}` : "до конца мешка", ...Object.keys(NM.MODS).filter((k) => mod(s, k)).map((k) => NM.MODS[k].name)].filter(Boolean).join(" · ");
+  const info = [`${Object.keys(s.tiles).length} тайлов на поле`, s.startedAt && s.endedAt && fmtDur(s.endedAt - s.startedAt), s.target ? `цель ${s.target}` : "до конца мешка", ...Object.keys(NM.MODS).filter((k) => COMMON.mod(s, k)).map((k) => NM.MODS[k].name)].filter(Boolean).join(" · ");
   const my = me >= 0 && s.ratings?.[me];
   return `<div class="over sum"><div class="panel">
     <div class="sum-h">${ava(nm(s.winner), W.color)}<div><span class="w">${s.winner === me ? "Вы победили!" : `${esc(nm(s.winner))} побеждает!`}</span><span class="muted">${info}</span></div></div>

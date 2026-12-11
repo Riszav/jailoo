@@ -48,7 +48,7 @@ function dkHint(s, me) {
   if (P?.out) return "Вы вышли из игры. Досматриваем";
   if (me === s.def) {
     if (s.taking) return "Вы берёте. Остальные могут подкинуть вдогонку";
-    if (DK.open(s)) return mod(s, "perevod") && DK.canTransfer(s, me) ? "Отбейтесь, переведите или возьмите" : "Отбейтесь или возьмите карты";
+    if (DK.open(s)) return COMMON.mod(s, "perevod") && DK.canTransfer(s, me) ? "Отбейтесь, переведите или возьмите" : "Отбейтесь или возьмите карты";
     return "Отбились. Ждём, подкинут ли ещё";
   }
   if (!P) return s.taking ? `${who(s.def)} берёт` : `${who(s.def)} отбивается`;
@@ -71,7 +71,7 @@ function dkRival(s, i, me) {
     : s.passed?.[i] ? ["", s.taking ? "хватит" : "бито"]
     : i === s.attacker ? ["atk", "ходит"] : null;
   const tags = [
-    p.bot ? `<span class="badge" title="Бот — сложность: ${LEVEL_RU[p.level || "medium"]}">бот</span>` : "",
+    p.bot ? `<span class="badge" title="Бот — сложность: ${COMMON.LEVEL_RU[p.level || "medium"]}">бот</span>` : "",
     offTag(s, i),
   ].join("");
   const m = Math.min(n, 10), backs = Array.from({ length: m }, (_, k) => `<span class="dk-card back" style="--a:${dkArc(m, k, 9, 70).a}deg" aria-hidden="true"></span>`).join("");
@@ -148,19 +148,19 @@ function dkSummaryHTML(s, me) {
   if (me < 0) me = s.players.findIndex((p) => p.was === myId);
   const nm = (i) => { const p = s.players[i]; return (p.was && s.names?.[p.was]) || nameOf(s, i); };
   const rows = DK.results(s), my = me >= 0 && s.ratings?.[me], fool = s.durak;
-  const info = [`${s.turnNo} ${plural(s.turnNo, "кон", "кона", "конов")}`, s.startedAt && s.endedAt && fmtDur(s.endedAt - s.startedAt), `козырь ${DK.SUIT_SIGN[s.trump]}`, ...Object.keys(DK.MODS).filter((k) => mod(s, k)).map((k) => DK.MODS[k].name)].filter(Boolean).join(" · ");
+  const info = [`${s.turnNo} ${plural(s.turnNo, "кон", "кона", "конов")}`, s.startedAt && s.endedAt && fmtDur(s.endedAt - s.startedAt), `козырь ${DK.SUIT_SIGN[s.trump]}`, ...Object.keys(DK.MODS).filter((k) => COMMON.mod(s, k)).map((k) => DK.MODS[k].name)].filter(Boolean).join(" · ");
   const title = fool == null ? "Ничья — дурака нет" : fool === me ? "Вы остались в дураках" : `${esc(nm(fool))} — дурак!`;
   const table = rows.map((r) => {
     const p = s.players[r.i], x = s.ratings?.[r.i];
     return `<tr class="${r.i === me ? "mine" : ""}"><td class="pl-n">${r.durak ? "🃏" : r.place <= 3 ? `<span class="medal m${r.place}">${r.place}</span>` : r.place}</td>
-      <td><span class="who2">${ava(nm(r.i), p.color, "sm")}<span>${esc(nm(r.i))}${p.bot && !p.was ? `<small>бот · ${LEVEL_RU[p.level || "medium"]}</small>` : p.was ? "<small>доигрывал бот</small>" : ""}</span></span></td>
-      <td class="tn">${r.st.beaten}</td><td class="tn">${r.st.thrown}</td><td class="tn">${r.st.took}</td>${mod(s, "perevod") ? `<td class="tn">${r.st.moved}</td>` : ""}<td class="tn">${r.left}</td>
+      <td><span class="who2">${ava(nm(r.i), p.color, "sm")}<span>${esc(nm(r.i))}${p.bot && !p.was ? `<small>бот · ${COMMON.LEVEL_RU[p.level || "medium"]}</small>` : p.was ? "<small>доигрывал бот</small>" : ""}</span></span></td>
+      <td class="tn">${r.st.beaten}</td><td class="tn">${r.st.thrown}</td><td class="tn">${r.st.took}</td>${COMMON.mod(s, "perevod") ? `<td class="tn">${r.st.moved}</td>` : ""}<td class="tn">${r.left}</td>
       <td class="tn">${x ? `${x.before + x.delta} <b class="${x.delta >= 0 ? "up" : "down"}">${x.delta >= 0 ? "+" : ""}${x.delta}</b>` : '<span class="muted" title="Рейтинг считается только у игроков с аккаунтом">—</span>'}</td></tr>`;
   }).join("");
   return `<div class="over sum"><div class="panel">
     <div class="sum-h"><span class="fbig" aria-hidden="true">🃏</span><div><span class="w">${title}</span><span class="muted">${esc(info)}</span></div></div>
     ${my ? `<p class="myrate">Ваш рейтинг в игре: <b>${my.before + my.delta}</b> <b class="${my.delta >= 0 ? "up" : "down"}">${my.delta >= 0 ? "+" : ""}${my.delta}</b></p>` : me >= 0 && !account ? `<p class="hint">Партия не попала в рейтинг: <button class="link" data-a="authopen">войдите или зарегистрируйтесь</button>, чтобы следующие считались.</p>` : ""}
-    <div class="tablewrap"><table class="sumtable"><thead><tr><th>Место</th><th>Игрок</th><th title="Сколько карт отбил">Отбил</th><th title="Сколько карт подкинул">Подкинул</th><th title="Сколько раз забирал карты">Брал</th>${mod(s, "perevod") ? '<th title="Сколько раз переводил">Перевёл</th>' : ""}<th title="Сколько карт осталось на руке">Осталось</th><th>Рейтинг</th></tr></thead><tbody>${table}</tbody></table></div>
+    <div class="tablewrap"><table class="sumtable"><thead><tr><th>Место</th><th>Игрок</th><th title="Сколько карт отбил">Отбил</th><th title="Сколько карт подкинул">Подкинул</th><th title="Сколько раз забирал карты">Брал</th>${COMMON.mod(s, "perevod") ? '<th title="Сколько раз переводил">Перевёл</th>' : ""}<th title="Сколько карт осталось на руке">Осталось</th><th>Рейтинг</th></tr></thead><tbody>${table}</tbody></table></div>
     <div class="row"><button class="btn green" data-a="back">К списку партий</button>${rematchBtn(s)}<button class="btn" data-a="hidesummary">Посмотреть стол</button></div>
   </div></div>`;
 }

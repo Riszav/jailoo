@@ -1,4 +1,8 @@
-// Правила «Жайлоо»: общий модуль для сервера (require) и браузера (обычный <script>).
+// Правила «Жайлоо»: общий модуль для сервера (require) и браузера (глобальный ZHAILOO).
+(function (root) {
+"use strict";
+const C=typeof module!=="undefined"?require("./common.js"):root.COMMON;
+const {LEVELS,shuffle,mod,LEVEL_RU}=C;
 const RES=["wood","brick","wool","grain","ore"];
 const RES_RU={wood:"Лес",brick:"Глина",wool:"Шерсть",grain:"Зерно",ore:"Руда",desert:"Степь"};
 const COST={road:{wood:1,brick:1},settle:{wood:1,brick:1,wool:1,grain:1},city:{grain:2,ore:3},dev:{wool:1,grain:1,ore:1}};
@@ -7,13 +11,12 @@ const DEV_HINT={knight:"Перегоните буран и заберите ка
 const COLORS=["#e0533d","#3d7be0","#1fb5c4","#e09a2b","#3faa4f","#8e5bd0","#e85fa3","#3b3b46"];
 const BOT_NAMES=["Бот Айбек","Бот Нургуль","Бот Талант","Бот Жылдыз","Бот Бакыт","Бот Айпери","Бот Эрлан"];
 const MAX_PLAYERS=8;
-const LEVELS=["easy","medium","hard"];
-const LEVEL_RU={easy:"лёгкий",medium:"средний",hard:"сложный"};
 const emptyRes=()=>({wood:0,brick:0,wool:0,grain:0,ore:0});
 const sum=r=>RES.reduce((a,k)=>a+(r[k]||0),0);
 const has=(r,c)=>RES.every(k=>(r[k]||0)>=(c[k]||0));
+// Набор карт от игрока: только целые неотрицательные количества; приводится к виду {wood,brick,…}.
+const cardsOf=r=>{C.need(r&&typeof r==="object"&&RES.every(k=>r[k]==null||Number.isInteger(r[k])&&r[k]>=0),"Количество карт — целое неотрицательное число");const o=emptyRes();for(const k of RES)o[k]=r[k]||0;return o;};
 const pips=n=>n?6-Math.abs(7-n):0;
-const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 
 // Поле — шестиугольник радиуса R: 2 (19 участков) до 4 игроков, 3 (37 участков) для 5–8.
 function buildGeom(R){
@@ -62,7 +65,6 @@ const MODS={
   noleader:{name:"Не торгуй с лидером",text:"С игроком, у которого 6 и больше открытых очков, меняться нельзя: он не предлагает обмен и не принимает чужие предложения. С запасом меняться можно."},
   helpers:{name:"Помощники",text:"Каждый получает помощника с особым свойством. Со второго своего хода его можно раз за ход сменить на свободного."},
 };
-const mod=(s,k)=>!!(s&&s.mods&&s.mods[k]);
 // «Не торгуй с лидером»: считаются только открытые очки, чтобы не выдать скрытые карты «Очко».
 const LEADER_VP=6;
 const tradeBanned=(s,pi)=>mod(s,"noleader")&&vp(s,pi)>=LEADER_VP;
@@ -112,7 +114,7 @@ function makeBoard(R){
 const newStats=()=>({prod:emptyRes(),disc:0,steal:0,robbed:0,trades:0,bank:0,bought:0,played:0,sevens:0});
 const stat=P=>P.st||(P.st=newStats());
 function newPlayer(id,bot,name){return {id,bot,name:name||"",color:"",res:emptyRes(),dev:[],knights:0,road:0};}
-function newGame(code,hostId){return {code,status:"lobby",host:hostId,createdAt:Date.now(),players:[newPlayer(hostId,false)],seq:0,log:[],turnTime:90};}
+function newGame(code,hostId){return {code,game:"zhailoo",status:"lobby",host:hostId,createdAt:Date.now(),players:[newPlayer(hostId,false)],seq:0,log:[],turnTime:90};}
 
 const ownerAt=(s,v)=>{const b=s.buildings[v];return b?b.p:-1;};
 const countPieces=(s,pi)=>{let settle=0,city=0;for(const k in s.buildings){const b=s.buildings[k];if(b.p===pi)b.city?city++:settle++;}
@@ -224,23 +226,33 @@ function results(s){
 }
 const canPlayDev=(s,pi,t)=>!s.devPlayed&&s.players[pi].dev.some(d=>d.t===t&&d.turn<s.turnNo);
 
+// Что видит игрок: чужие ресурсы и карты развития скрыты (видно только их число), колода и порядок колоды судьбы — тоже.
+// Что украдено бураном, знают только вор и жертва. Отдавший место боту видит карты своего места.
+function view(s,viewerId){
+  const v=structuredClone(s);
+  if(v.status!=="play")return v;
+  const me=v.players.findIndex(p=>p.id===viewerId);
+  for(const k in v.steals)if(me!==v.steals[k].t&&me!==v.steals[k].v)delete v.steals[k].r;
+  for(const p of v.players){
+    p.resCount=sum(p.res);p.devCount=p.dev.length;
+    if(p.id!==viewerId&&p.was!==viewerId){p.res=emptyRes();p.dev=[];}
+  }
+  v.deckCount=v.deck.length;v.deck=[];
+  if(v.fate){v.fateCount=v.fate.length;delete v.fate;}
+  return v;
+}
+
+// Что общему коду лобби и мест за столом нужно знать об этой игре.
+const G={MAX_PLAYERS,BOT_NAMES,TURN_TIMES,MODS,newPlayer,levels:true};
+
 function apply(s0,actor,a){
   const s=structuredClone(s0);
   const pi=s.players.findIndex(p=>p.id===actor);
   const need=(c,m)=>{if(!c)throw new Error(m);};
   const t=a.type;
   if(s.status==="lobby"){
-    if(t==="join"){need(pi<0,"Вы уже в игре");need(s.players.length<MAX_PLAYERS,"Мест нет");s.players.push(newPlayer(actor,false));return s;}
-    if(t==="leave"){need(pi>=0,"Вы не в игре");s.players.splice(pi,1);
-      if(s.host===actor){const h=s.players.find(p=>!p.bot);if(!h)return null;s.host=h.id;}return s;}
-    need(s.host===actor,"Это может только создатель игры");
-    if(t==="addBot"){need(s.players.length<MAX_PLAYERS,"Мест нет");const used=s.players.map(p=>p.name);const name=BOT_NAMES.find(n=>!used.includes(n))||"Бот";
-      const b=newPlayer("bot-"+Math.random().toString(36).slice(2,8),true,name);b.level=LEVELS.includes(a.level)?a.level:"medium";s.players.push(b);return s;}
-    if(t==="setBotLevel"){const b=s.players[a.i];need(b&&b.bot,"Это не бот");need(LEVELS.includes(a.level),"Неизвестная сложность");b.level=a.level;return s;}
-    if(t==="setTimer"){need(TURN_TIMES.includes(a.seconds),"Неизвестный таймер");s.turnTime=a.seconds;return s;}
-    if(t==="setMod"){need(MODS[a.mod],"Неизвестное дополнение");s.mods={...s.mods,[a.mod]:!!a.on};return s;}
+    {const r=C.lobby(G,s,actor,a);if(r!==C.PASS)return r;}
     if(t==="setMap"){need(MAP_SIZES.includes(a.size),"Неизвестный размер карты");s.mapSize=a.size;return s;}
-    if(t==="kick"){const k=s.players[a.i];need(k&&k.id!==actor,"Нельзя");s.players.splice(a.i,1);return s;}
     if(t==="start"){
       need(s.players.length>=2,"Нужно минимум 2 игрока");
       const R=mapRadius(s),cfg=BOARD[R];
@@ -263,42 +275,13 @@ function apply(s0,actor,a){
     throw new Error("Игра ещё не началась");
   }
   need(s.status==="play","Игра окончена");
-  if(t==="reclaim"){
-    // Ушедший игрок забирает своё место у бота обратно — со всем, что бот успел накопить.
-    const bi=s.players.findIndex(p=>p.bot&&p.was===actor);need(pi<0&&bi>=0,"Нет места, которое можно вернуть");
-    const B=s.players[bi];Object.assign(B,{bot:false,id:actor,name:""});delete B.was;delete B.level;
-    addLog(s,`@${bi} возвращается в игру`);return s;
-  }
-  need(pi>=0,"Вы зритель");
-  if(t==="pause"){
-    // Пауза ставится и снимается голосованием: нужно больше половины живых игроков.
-    const humans=s.players.filter(p=>!p.bot).length,needN=Math.floor(humans/2)+1;
-    let v=s.pauseVote;
-    if(!v){need(a.yes,"Голосования нет");v=s.pauseVote={to:!s.paused,by:pi,yes:[],no:[]};
-      if(humans>1)addLog(s,`@${pi} предлагает ${v.to?"поставить паузу":"продолжить игру"}`);}
-    need(!v.yes.includes(pi)&&!v.no.includes(pi),"Вы уже проголосовали");
-    (a.yes?v.yes:v.no).push(pi);
-    if(v.yes.length>=needN){s.paused=v.to;s.pauseVote=null;addLog(s,v.to?"Игра на паузе":"Игра продолжается");}
-    else if(v.no.length>humans-needN){s.pauseVote=null;addLog(s,"Голосование за паузу не прошло");}
-    return s;
-  }
-  if(t==="abandon"){
-    // Место со всеми картами и постройками занимает бот средней сложности; was — кто может забрать его обратно.
-    const name=(s.names&&s.names[actor])||`Игрок ${pi+1}`;
-    Object.assign(s.players[pi],{bot:true,level:"medium",name:`${name} (бот)`,id:"bot-"+Math.random().toString(36).slice(2,8),was:actor});
-    if(s.pauseVote){s.pauseVote.yes=s.pauseVote.yes.filter(i=>i!==pi);s.pauseVote.no=s.pauseVote.no.filter(i=>i!==pi);}
-    addLog(s,`${name} выходит из игры, место занимает бот @${pi}`);
-    // Партию удаляем, только если в ней не осталось ни людей, ни ушедших, которые могут вернуться.
-    const human=s.players.find(p=>!p.bot);
-    if(!human&&!s.players.some(p=>p.was))return null;
-    if(human&&s.host===actor)s.host=human.id;
-    return s;
-  }
+  {const r=C.seat(G,s,actor,a,addLog);if(r!==C.PASS)return r;}
   need(!s.paused,"Игра на паузе");
   const P=s.players[pi],isCur=pi===s.cur;
 
   if(t==="discard"){
     need(s.phase==="discard"&&s.toDiscard[pi],"Сбрасывать не нужно");
+    a={...a,sel:cardsOf(a.sel)};
     need(sum(a.sel)===s.toDiscard[pi]&&has(P.res,a.sel)&&RES.every(k=>(a.sel[k]||0)>=0),`Выберите ровно ${s.toDiscard[pi]} карт`);
     pay(s,pi,a.sel);stat(P).disc+=sum(a.sel);delete s.toDiscard[pi];addLog(s,`@${pi} сбрасывает ${sum(a.sel)} карт`);
     if(!Object.keys(s.toDiscard).length)s.phase="robber";
@@ -424,6 +407,7 @@ function apply(s0,actor,a){
     }
     case "offer":{
       need(s.phase==="main","Сначала бросьте кубики");
+      a={...a,give:cardsOf(a.give),get:cardsOf(a.get)};
       need(sum(a.give)>0&&sum(a.get)>0,"Укажите, что отдаёте и что хотите");
       need(RES.every(k=>!(a.give[k]&&a.get[k])),"Один ресурс не может быть и в «отдаю», и в «хочу»");
       need(has(P.res,a.give),"У вас нет этих ресурсов");
@@ -593,4 +577,6 @@ function timeoutStep(s){
   }
 }
 
-if(typeof module!=="undefined")module.exports={RES,RES_RU,COST,DEV_RU,DEV_HINT,COLORS,MAX_PLAYERS,LEVELS,LEVEL_RU,BOARD,MAP_SIZES,TURN_TIMES,TIMER,turnKey,phaseTime,timeoutStep,mapRadius,gOf,emptyRes,sum,has,pips,newPlayer,newGame,ownerAt,countPieces,canSettle,canRoad,settleTargets,roadTargets,cityTargets,ratio,vp,resText,canPlayDev,apply,results,MODS,LEADER_VP,tradeBanned,HELPERS,mod,hasHelper,costOf,discardLimit,canRob,robberHexes,swapReady,botPending,botStep};
+const api={MIN_PLAYERS:2,RES,RES_RU,COST,DEV_RU,DEV_HINT,COLORS,MAX_PLAYERS,LEVELS,LEVEL_RU,BOARD,MAP_SIZES,TURN_TIMES,TIMER,turnKey,phaseTime,timeoutStep,mapRadius,gOf,emptyRes,sum,has,pips,newPlayer,newGame,ownerAt,countPieces,canSettle,canRoad,settleTargets,roadTargets,cityTargets,ratio,vp,resText,canPlayDev,apply,view,results,MODS,LEADER_VP,tradeBanned,HELPERS,mod,hasHelper,costOf,discardLimit,canRob,robberHexes,swapReady,botPending,botStep};
+if(typeof module!=="undefined")module.exports=api;else root.ZHAILOO=api;
+})(this);

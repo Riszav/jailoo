@@ -492,6 +492,7 @@ svg.board{width:100%;height:100%;display:block;touch-action:manipulation;filter:
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.hit,.hit-ic,.plus{opacity:1!important}.yourturn{opacity:1}}
 
+/* @section nomad */
 /* «Кочёвка»: стол из войлока, тайлы с объёмными чабанами, подсказки ходов и анимации очков. */
 :root{--table-a:#ecdfbd;--table-b:#cdb98a;--table-c:#a68c5a;--nspot:rgba(255,255,255,.5);--nspot-line:#fff;--nspot-ink:#5a4520}
 :root[data-theme="dark"]{--table-a:#3a4050;--table-b:#262b37;--table-c:#151821;--nspot:rgba(255,255,255,.13);--nspot-line:rgba(255,255,255,.75);--nspot-ink:#fff}
@@ -566,11 +567,6 @@ svg.nboard{filter:none}
 .nsup-big .nfigi{width:32px;height:44px}
 .ab .nrot-ic{font-size:26px;line-height:1;font-weight:900}
 .ab .nfigi{width:24px;height:30px}
-.nstat{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px 0}
-.nbig{display:inline-flex;align-items:baseline;gap:5px;background:var(--surface);border-radius:12px;padding:4px 12px;box-shadow:0 3px 0 var(--surface-sh)}
-.nbig .ic{width:20px;height:20px;align-self:center;color:var(--strong)}
-.nbig b{font-size:26px;font-weight:900;color:var(--strong);font-variant-numeric:tabular-nums;line-height:1.1}
-.nbig small{font-size:12px;color:var(--muted);font-weight:800}
 .nseason-chip,.ntarget{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:900;border-radius:999px;padding:4px 10px;background:var(--panel2)}
 .nseason-chip.summer{background:#fde9a8;color:#6b4a00}
 .nseason-chip.autumn{background:#f2c39b;color:#6b2f0a}
@@ -580,7 +576,7 @@ svg.nboard{filter:none}
 .npl .nbar{height:7px;border-radius:999px;background:var(--panel2);overflow:hidden;margin:5px 0 3px;box-shadow:inset 0 1px 2px rgba(0,0,0,.15)}
 .npl .nbar i{display:block;height:100%;background:var(--pc);border-radius:999px;transition:width .8s cubic-bezier(.3,1.2,.5,1);box-shadow:inset 0 -2px 0 rgba(0,0,0,.2)}
 .npl .pstats .nfigi{width:18px;height:24px}
-.vp{position:relative}
+.ngame .vp{position:relative}
 .vp.bump{animation:nbump .8s ease-out}
 @keyframes nbump{30%{transform:scale(1.35);color:var(--hl)}}
 .vplus{position:absolute;top:-14px;right:-10px;background:var(--green);color:#fff;font-size:13px;border-radius:999px;padding:0 7px;opacity:0;animation:plus 2.8s ease-out both}
@@ -590,8 +586,53 @@ svg.nboard{filter:none}
 .lg-row .nlg{width:44px;height:44px;flex:none}
 .lg-row .nlg .ntile-svg{width:44px;height:44px}
 .nlegend .lg-row{align-items:flex-start}
+@media (max-width:640px){
+  .ncard{width:70px;height:70px}
+  .nsup .nfigi{width:20px;height:28px}
+}
+@media (prefers-reduced-motion:reduce){.nfloat,.vplus{opacity:1!important}.nglow{opacity:.8!important}.nstorm,.nland{display:none}}
+.ngame .boardbox{top:92px}
+@media (max-width:960px){.ngame .boardbox{top:auto}}
 
-/* правила «Кочёвки» */
+
+
+/* @section common */
+/* Общие компоненты: выбор игры, значки, окно правил и чат — ими пользуются несколько игр, поэтому они не лежат в разделе какой-то одной игры. */
+/* выбор игры в лобби и в комнате */
+.gpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:600px}
+.gopt{display:flex;gap:12px;align-items:center;text-align:left;font:inherit;color:#d7e1f3;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.18);border-radius:14px;padding:10px 12px;cursor:pointer;min-width:0;font-size:13px}
+.gopt b{display:block;color:#fff;font-size:17px;font-weight:900}
+.gopt:hover{background:rgba(255,255,255,.14)}
+.gopt.on{border-color:var(--gold);background:rgba(242,181,58,.18);box-shadow:inset 0 0 0 1px var(--gold)}
+.gopt:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.gart{flex:none;width:48px;height:48px;display:grid;place-items:center}
+.gart .ic{width:40px;height:40px}
+.gart.tiles{grid-template-columns:repeat(2,1fr);gap:1px}
+.gart.tiles .ntile-svg{width:23px;height:23px}
+.maps.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mapopt.gk{padding:10px 8px}
+.badge.game-nomad{background:#2f9a4c;color:#fff}
+.badge.game-zhailoo{background:var(--blue);color:#fff}
+.badge.game-mukhtar{background:#6b4423;color:#fff}
+.gart.mart-dog svg{width:44px;height:44px}
+.gart.bart .ic{width:34px;height:34px;color:var(--gold)}
+.gart.fart{font-size:34px;line-height:1}
+@media (max-width:640px){
+  .gpick{grid-template-columns:minmax(0,1fr)}
+}
+/* значки, кнопки и крупные иконки, общие для нескольких игр */
+.badge.red{background:var(--red);color:#fff}
+.badge.green{background:var(--green);color:#fff}
+.ab.wide{width:auto;min-width:110px;padding:0 14px}
+.ab.wide .lb{font-size:13px}
+.fbig{font-size:44px;line-height:1}
+/* плашки счёта: «Кочёвка» и «Мухтар» */
+.nstat{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px 0}
+.nbig{display:inline-flex;align-items:baseline;gap:5px;background:var(--surface);border-radius:12px;padding:4px 12px;box-shadow:0 3px 0 var(--surface-sh)}
+.nbig .ic{width:20px;height:20px;align-self:center;color:var(--strong)}
+.nbig b{font-size:26px;font-weight:900;color:var(--strong);font-variant-numeric:tabular-nums;line-height:1.1}
+.nbig small{font-size:12px;color:var(--muted);font-weight:800}
+/* окно правил — общее для «Кочёвки», «Мухтара», «Бункера», «Мафии» и «Дурака» */
 .nrules{display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.5}
 .nrules p{margin:0}
 .nrules h4{margin:4px 0 0}
@@ -619,31 +660,35 @@ svg.nboard{filter:none}
 .nrules-h{margin:18px 0 10px}
 .nrules-page{padding:16px 18px;max-width:860px}
 .nrules-page .nrules{font-size:14px}
-
-/* выбор игры в лобби и в комнате */
-.gpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:520px}
-.gopt{display:flex;gap:12px;align-items:center;text-align:left;font:inherit;color:#d7e1f3;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.18);border-radius:14px;padding:10px 12px;cursor:pointer;min-width:0;font-size:13px}
-.gopt b{display:block;color:#fff;font-size:17px;font-weight:900}
-.gopt:hover{background:rgba(255,255,255,.14)}
-.gopt.on{border-color:var(--gold);background:rgba(242,181,58,.18);box-shadow:inset 0 0 0 1px var(--gold)}
-.gopt:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.gart{flex:none;width:48px;height:48px;display:grid;place-items:center}
-.gart .ic{width:40px;height:40px}
-.gart.tiles{grid-template-columns:repeat(2,1fr);gap:1px}
-.gart.tiles .ntile-svg{width:23px;height:23px}
-.maps.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-.mapopt.gk{padding:10px 8px}
-.badge.game-nomad{background:#2f9a4c;color:#fff}
-.badge.game-zhailoo{background:var(--blue);color:#fff}
-@media (max-width:640px){
-  .gpick{grid-template-columns:minmax(0,1fr)}
-  .ncard{width:70px;height:70px}
-  .nsup .nfigi{width:20px;height:28px}
+/* чат: в комнате ожидания, сбоку в «Бункере» и «Мафии», в окне в остальных играх; каналы «Мафии» */
+.chatp{flex:1;min-height:220px;display:flex;flex-direction:column}
+.chatbox{flex:1;overflow:auto;padding:2px 14px 8px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.cm{display:flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:10px;background:var(--panel2);align-self:flex-start;max-width:92%;word-break:break-word}
+.cm b{font-size:12px;font-weight:900}
+.cm.own{align-self:flex-end;background:var(--sel-bg)}
+.cm-empty{font-size:13px;margin:6px 0}
+.chatin{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line)}
+.chatin input{flex:1;min-height:36px}
+.cm-ro{margin:0;padding:8px 14px}
+.roomgrid .chatp{margin-top:14px;min-height:240px;max-height:360px;box-shadow:inset 0 0 0 2px var(--line)}
+.chtabs{display:flex;gap:4px;padding:6px 10px 0;border-top:1px solid var(--line)}
+.chtabs button{flex:1;border:none;background:var(--panel2);font:inherit;font-size:13px;font-weight:800;color:var(--muted);padding:6px;border-radius:8px;cursor:pointer}
+.chtabs button.on{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 2px var(--blue)}
+.chtabs button.ch-mafia.on{box-shadow:inset 0 0 0 2px var(--red);color:var(--red)}
+.chtabs+.chatin{border-top:none}
+.cm.ch-mafia{background:var(--warn-bg)}
+.cm.ch-dead{background:#e5e7eb;color:#374151}
+:root[data-theme="dark"] .cm.ch-dead{background:#374151;color:#e5e7eb}
+.chtag{font-style:normal;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;background:var(--red);color:#fff;border-radius:4px;padding:0 4px}
+.ch-dead .chtag{background:#6b7280}
+@media (max-width:960px){
+  .chatp{min-height:300px}
 }
-@media (prefers-reduced-motion:reduce){.nfloat,.vplus{opacity:1!important}.nglow{opacity:.8!important}.nstorm,.nland{display:none}}
-.ngame .boardbox{top:92px}
-@media (max-width:960px){.ngame .boardbox{top:auto}}
+@media (max-width:640px){
+  .chatbox{max-height:50vh}
+}
 
+/* @section mukhtar */
 /* «Мухтар»: горная тропа-змейка, фишки волков и пса, карты стаи. */
 body.ingame.mukhtar{background:radial-gradient(ellipse at 45% 30%,#c9dbb0 0%,#8fae6c 55%,#5d7a44 100%) fixed #8fae6c}
 :root[data-theme="dark"] body.ingame.mukhtar{background:radial-gradient(ellipse at 45% 30%,#34402f 0%,#222a20 55%,#141813 100%) fixed #222a20}
@@ -693,8 +738,8 @@ svg.mboard{width:100%;height:100%;display:block;filter:drop-shadow(0 10px 18px r
 .mwolf.can .mbody>circle{stroke:#ffd75e;stroke-width:.07;animation:mpulse 1s ease-in-out infinite}
 .mwolf.sel .mbody>circle{stroke:#ff5a4a;stroke-width:.08;animation:none}
 @keyframes mpulse{50%{stroke-width:.03}}
-.ghost{opacity:.45;pointer-events:none}
-.ghost .mbody>circle{stroke-dasharray:.08 .05}
+.mgame g.ghost{opacity:.45;pointer-events:none}
+.mgame g.ghost .mbody>circle{stroke-dasharray:.08 .05}
 .mcaught{pointer-events:none}
 .mcaught circle{fill:rgba(224,60,50,.25);stroke:#e03c32;stroke-width:.04}
 .mcaught path{stroke:#e03c32;stroke-width:.07;stroke-linecap:round}
@@ -770,25 +815,18 @@ svg.mboard{width:100%;height:100%;display:block;filter:drop-shadow(0 10px 18px r
 .mpl.dog .ava{filter:grayscale(.6)}
 .msheepi{width:18px;height:15px;vertical-align:middle}
 .spect .msheepi{width:28px;height:22px}
-.gart.mart-dog svg{width:44px;height:44px}
-.badge.game-mukhtar{background:#6b4423;color:#fff}
 .maps.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-.gpick{grid-template-columns:repeat(3,minmax(0,1fr));max-width:760px}
 @media (max-width:960px){.mgame .boardbox{top:auto}}
 @media (max-width:640px){
   .mhand{flex-wrap:nowrap}
   .mcard{flex:1;width:auto;min-width:0;min-height:120px;padding:6px 4px 8px}
   .mtxt{display:none}
   .maps.three{grid-template-columns:minmax(0,1fr)}
-  .gpick{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){.mboom{display:none}}
 
+/* @section bunker */
 /* «Бункер»: тёмный бетонный стол, катастрофа и бункер сверху, карточки игроков, рука персонажа и чат */
-.gpick{grid-template-columns:repeat(2,minmax(0,1fr));max-width:600px}
-.gart.bart .ic{width:34px;height:34px;color:var(--gold)}
-.badge.red{background:var(--red);color:#fff}
-.badge.green{background:var(--green);color:#fff}
 body.ingame.bunker{background:radial-gradient(ellipse at 45% 30%,#4b525c 0%,#2f343c 55%,#1c1f25 100%) fixed #2f343c}
 .bgame .boardbox.bbox{top:92px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:0 2px 12px;border-radius:0}
 .bscen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:14px 16px}
@@ -831,37 +869,23 @@ body.ingame.bunker{background:radial-gradient(ellipse at 45% 30%,#4b525c 0%,#2f3
 .bcard.sel{border:2px solid var(--gold);box-shadow:0 0 0 3px var(--gold);transform:translateY(-4px)}
 .bcard:disabled{cursor:default}
 .bcard:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.ab.wide{width:auto;min-width:110px;padding:0 14px}
-.ab.wide .lb{font-size:13px}
-.chatp{flex:1;min-height:220px;display:flex;flex-direction:column}
-.chatbox{flex:1;overflow:auto;padding:2px 14px 8px;display:flex;flex-direction:column;gap:6px;font-size:14px}
-.cm{display:flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:10px;background:var(--panel2);align-self:flex-start;max-width:92%;word-break:break-word}
-.cm b{font-size:12px;font-weight:900}
-.cm.own{align-self:flex-end;background:var(--sel-bg)}
-.cm-empty{font-size:13px;margin:6px 0}
-.chatin{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line)}
-.chatin input{flex:1;min-height:36px}
-.cm-ro{margin:0;padding:8px 14px}
 .blogp{flex:0 0 200px;min-height:120px}
-.roomgrid .chatp{margin-top:14px;min-height:240px;max-height:360px;box-shadow:inset 0 0 0 2px var(--line)}
 .binside{display:flex;flex-wrap:wrap;gap:12px}
 .binside .who2 b{margin-left:4px}
 .bdoor .ic{width:44px;height:44px}
 @media (max-width:960px){
   .bgame .boardbox.bbox{top:auto;overflow:visible}
   .bscen{grid-template-columns:minmax(0,1fr)}
-  .chatp{min-height:300px}
   .blogp{flex:none}
 }
 @media (max-width:640px){
   .btiles{grid-template-columns:minmax(0,1fr)}
   /* На телефоне у чужих карточек только открытые карты, чтобы чат не уезжал далеко вниз. */
   .btraits li.cl{display:none}
-  .chatbox{max-height:50vh}
-  .gpick{grid-template-columns:minmax(0,1fr)}
   .bcard{flex-basis:104px}
 }
 
+/* @section common */
 /* угловая панель: звук, эмоции, чат в партии; всплывающие эмоции; отметка «не в сети» */
 .badge.off{background:#6b7280;color:#fff}
 .badge.off::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#d1d5db;margin-right:4px;vertical-align:1px}
@@ -895,8 +919,8 @@ body.ingame .logp .log{padding-bottom:60px}
 @keyframes emote{0%{opacity:0;transform:translateY(20px) scale(.5)}12%{opacity:1;transform:translateY(0) scale(1.15)}22%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-220px)}}
 @media (prefers-reduced-motion:reduce){.emote{animation:none;opacity:1}}
 
+/* @section mafia */
 /* «Мафия»: та же раскладка, что в «Бункере»; ночью стол темнеет. Роли: мафия — красная, город — синий */
-.gart.fart{font-size:34px;line-height:1}
 body.ingame.bunker.fnight{background:radial-gradient(ellipse at 45% 25%,#26304a 0%,#151a2b 55%,#0a0d17 100%) fixed #151a2b}
 body.fnight .ftile:not(.out){box-shadow:var(--shadow),inset 0 0 0 1px rgba(92,107,192,.35)}
 .fnews{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px;padding:14px 16px}
@@ -920,19 +944,9 @@ body.fnight .ftile:not(.out){box-shadow:var(--shadow),inset 0 0 0 1px rgba(92,10
 .ftile .btn{align-self:flex-start}
 .fmv{font-size:12px;font-weight:800;color:var(--red)}
 .fmoon{background:#26304a;color:#ffe9a8;font-size:18px}
-.fbig{font-size:44px;line-height:1}
-.chtabs{display:flex;gap:4px;padding:6px 10px 0;border-top:1px solid var(--line)}
-.chtabs button{flex:1;border:none;background:var(--panel2);font:inherit;font-size:13px;font-weight:800;color:var(--muted);padding:6px;border-radius:8px;cursor:pointer}
-.chtabs button.on{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 2px var(--blue)}
-.chtabs button.ch-mafia.on{box-shadow:inset 0 0 0 2px var(--red);color:var(--red)}
-.chtabs+.chatin{border-top:none}
-.cm.ch-mafia{background:var(--warn-bg)}
-.cm.ch-dead{background:#e5e7eb;color:#374151}
-:root[data-theme="dark"] .cm.ch-dead{background:#374151;color:#e5e7eb}
-.chtag{font-style:normal;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;background:var(--red);color:#fff;border-radius:4px;padding:0 4px}
-.ch-dead .chtag{background:#6b7280}
 @media (max-width:960px){.fnews{grid-template-columns:minmax(0,1fr)}}
 
+/* @section common */
 /* Телефон и планшет: партия занимает ровно экран и не прокручивается. Сверху строка хода, в центре поле, снизу рука и кнопки;
    игроки и журнал — в выдвижной панели, служебные кнопки — в меню ☰. Правило общее для всех игр. */
 @media (max-width:960px){
@@ -1182,6 +1196,7 @@ body.fnight .ftile:not(.out){box-shadow:var(--shadow),inset 0 0 0 1px rgba(92,10
   .gopt b{font-size:15px}
 }
 
+/* @section durak */
 /* ===== «Дурак»: карточный стол =====
    Тёмная комната, на ней овальный стол с сукном и деревянным бортом. Соперники сидят по верхнему краю стола
    (аватар, веер рубашек, число карт, пузырь со статусом), слева колода с козырем, справа отбой, в центре пары карт.

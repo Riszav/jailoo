@@ -3,10 +3,11 @@
 // мест в них меньше, чем волков, и сколько в каждой — тайна. Общий модуль для сервера (require) и браузера (глобальный MUKHTAR).
 (function (root) {
 "use strict";
+const C=typeof module!=="undefined"?require("./common.js"):root.COMMON;
+const {LEVELS,shuffle,pick,plural}=C;
 const COLORS=["#d8402f","#2f6fd6","#2f9a4c","#e9b31c","#8e44ad","#e0609d"];
 const BOT_NAMES=["Бот Айбек","Бот Нургуль","Бот Талант","Бот Жылдыз","Бот Бакыт"];
 const MAX_PLAYERS=6;
-const LEVELS=["easy","medium","hard"];
 const TURN_TIMES=[0,30,60,90];
 const TIMER={bonus:0};
 // Общая тропа — клетки 0…FORK, на FORK развилка. Дальше у каждой пещеры своя ветка FORK+1…LEN-1, пещера — на LEN.
@@ -51,26 +52,28 @@ const DOG_MODES={
   drive:{name:"Загнать",text:"Волк до развилки — назад на 1. Окажется у Мухтара — пойман"},
 };
 const CELL_RU={bush:"Кусты",river:"Река",flock:"Отара"};
-const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
-const pick=a=>a[Math.floor(Math.random()*a.length)];
-const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?b:c;
 const cellsRu=n=>`${n} ${plural(n,"клетку","клетки","клеток")}`;
 const placesRu=n=>`${n} ${plural(n,"место","места","мест")}`;
 function addLog(s,t){s.log.push(t);if(s.log.length>80)s.log.splice(0,s.log.length-80);}
 
 // Тропа до развилки: реки, кусты и отары в своих отрезках, не вплотную друг к другу.
+// Если объекту не нашлось места в своём отрезке, раскладка начинается заново — поверх другого объекта он не ложится.
 function layPath(big){
-  const path=Array(LEN+1).fill(""),flock={};
   const want=[["river",8,12],["river",16,20],["bush",5,8],["bush",12,15],["bush",19,22],["flock",6,11],["flock",13,18]];
   if(big)want.push(["flock",17,21]);
-  for(const [type,a,b] of want){
-    const free=[];
-    for(let c=a;c<=b;c++)if(!path[c]&&!path[c-1]&&!path[c+1])free.push(c);
-    const c=free.length?pick(free):a;
-    path[c]=type;
-    if(type==="flock")flock[c]=big?3:2;
+  for(;;){
+    const path=Array(LEN+1).fill(""),flock={};
+    const ok=want.every(([type,a,b])=>{
+      const free=[];
+      for(let c=a;c<=b;c++)if(!path[c]&&!path[c-1]&&!path[c+1])free.push(c);
+      if(!free.length)return false;
+      const c=pick(free);
+      path[c]=type;
+      if(type==="flock")flock[c]=big?3:2;
+      return true;
+    });
+    if(ok)return {path,flock};
   }
-  return {path,flock};
 }
 // Пещеры: 1 на двоих, 2 на 3–4 игроков, 3 на 5–6. В каждой 1–3 места, вместе — от половины стаи до числа волков без одного.
 // Обычно мест меньше, чем волков. Изредка (FRIENDLY) их ровно столько, сколько волков: стая может спастись вся,
@@ -345,24 +348,30 @@ function whisper(s,pi,c){
   addLog(s,`@${pi} шепчется у пещеры «${C.name}»`);
 }
 
+// Что видит игрок: скрыты колода, чужие карты, чужой шёпот и цель, вместимость пещер, пока их не открыли. Что пещера полна — видно всем.
+function view(s,viewerId){
+  const v=structuredClone(s);
+  if(v.status!=="play")return v;
+  v.deckCount=v.deck.length;v.deck=[];
+  for(const c of v.caves){c.full=full(c);if(!c.open&&!c.full)c.cap=null;}
+  for(const p of v.players){
+    p.handCount=p.hand.length;p.whispered=p.whisper?p.whisper.c:null;
+    if(p.id!==viewerId&&p.was!==viewerId){p.hand=[];p.whisper=null;p.aim=null;}
+  }
+  return v;
+}
+
+// Что общему коду лобби и мест за столом нужно знать об этой игре.
+const G={MAX_PLAYERS,BOT_NAMES,TURN_TIMES,MODS,newPlayer,levels:true};
+
 function apply(s0,actor,a){
   const s=structuredClone(s0);
   const pi=s.players.findIndex(p=>p.id===actor);
   const need=(c,m)=>{if(!c)throw new Error(m);};
   const t=a.type;
   if(s.status==="lobby"){
-    if(t==="join"){need(pi<0,"Вы уже в игре");need(s.players.length<MAX_PLAYERS,"Мест нет");s.players.push(newPlayer(actor,false));return s;}
-    if(t==="leave"){need(pi>=0,"Вы не в игре");s.players.splice(pi,1);
-      if(s.host===actor){const h=s.players.find(p=>!p.bot);if(!h)return null;s.host=h.id;}return s;}
-    need(s.host===actor,"Это может только создатель игры");
-    if(t==="addBot"){need(s.players.length<MAX_PLAYERS,"Мест нет");const used=s.players.map(p=>p.name);
-      const b=newPlayer("bot-"+Math.random().toString(36).slice(2,8),true,BOT_NAMES.find(n=>!used.includes(n))||"Бот");
-      b.level=LEVELS.includes(a.level)?a.level:"medium";s.players.push(b);return s;}
-    if(t==="setBotLevel"){const b=s.players[a.i];need(b&&b.bot,"Это не бот");need(LEVELS.includes(a.level),"Неизвестная сложность");b.level=a.level;return s;}
-    if(t==="setTimer"){need(TURN_TIMES.includes(a.seconds),"Неизвестный таймер");s.turnTime=a.seconds;return s;}
-    if(t==="setMod"){need(MODS[a.mod],"Неизвестное дополнение");s.mods={...s.mods,[a.mod]:!!a.on};return s;}
+    {const r=C.lobby(G,s,actor,a);if(r!==C.PASS)return r;}
     if(t==="setHead"){need(HEADS.includes(a.head),"Неизвестная фора");s.head=a.head;return s;}
-    if(t==="kick"){const k=s.players[a.i];need(k&&k.id!==actor,"Нельзя");s.players.splice(a.i,1);return s;}
     if(t==="start"){
       need(s.players.length>=2,"Нужно минимум 2 игрока");
       const shift=Math.floor(Math.random()*s.players.length);
@@ -383,33 +392,7 @@ function apply(s0,actor,a){
     throw new Error("Игра ещё не началась");
   }
   need(s.status==="play","Игра окончена");
-  if(t==="reclaim"){
-    const bi=s.players.findIndex(p=>p.bot&&p.was===actor);need(pi<0&&bi>=0,"Нет места, которое можно вернуть");
-    const B=s.players[bi];Object.assign(B,{bot:false,id:actor,name:""});delete B.was;delete B.level;
-    addLog(s,`@${bi} возвращается в игру`);return s;
-  }
-  need(pi>=0,"Вы зритель");
-  if(t==="pause"){
-    const humans=s.players.filter(p=>!p.bot).length,needN=Math.floor(humans/2)+1;
-    let v=s.pauseVote;
-    if(!v){need(a.yes,"Голосования нет");v=s.pauseVote={to:!s.paused,by:pi,yes:[],no:[]};
-      if(humans>1)addLog(s,`@${pi} предлагает ${v.to?"поставить паузу":"продолжить игру"}`);}
-    need(!v.yes.includes(pi)&&!v.no.includes(pi),"Вы уже проголосовали");
-    (a.yes?v.yes:v.no).push(pi);
-    if(v.yes.length>=needN){s.paused=v.to;s.pauseVote=null;addLog(s,v.to?"Игра на паузе":"Игра продолжается");}
-    else if(v.no.length>humans-needN){s.pauseVote=null;addLog(s,"Голосование за паузу не прошло");}
-    return s;
-  }
-  if(t==="abandon"){
-    const name=(s.names&&s.names[actor])||`Игрок ${pi+1}`;
-    Object.assign(s.players[pi],{bot:true,level:"medium",name:`${name} (бот)`,id:"bot-"+Math.random().toString(36).slice(2,8),was:actor});
-    if(s.pauseVote){s.pauseVote.yes=s.pauseVote.yes.filter(i=>i!==pi);s.pauseVote.no=s.pauseVote.no.filter(i=>i!==pi);}
-    addLog(s,`${name} выходит из игры, место занимает бот @${pi}`);
-    const human=s.players.find(p=>!p.bot);
-    if(!human&&!s.players.some(p=>p.was))return null;
-    if(human&&s.host===actor)s.host=human.id;
-    return s;
-  }
+  {const r=C.seat(G,s,actor,a,addLog);if(r!==C.PASS)return r;}
   // Цель и шёпот — не ход: их можно менять и в чужой ход.
   if(t==="aim"){
     const P=s.players[pi];
@@ -621,6 +604,6 @@ const phaseTime=s=>s.turnTime||0;
 function timeoutStep(s){return apply(s,s.players[s.cur].id,{type:"play",...botMove(s,s.cur,"medium")});}
 
 const api={COLORS,MAX_PLAYERS,LEVELS,TURN_TIMES,TIMER,MODS,CARDS,DOG_MODES,CELL_RU,LEN,FORK,HEADS,HAND,BASE,ROW,CAVE,LAMB,HUNT,FEAST,ORDER,CAVE_NAMES,
-  headFor,onPath,hidden,full,runLen,runReal,FED,canTarget,moves,preview,route,timeline,botWait,newPlayer,newGame,apply,results,botPending,botStep,botMove,turnKey,phaseTime,timeoutStep};
+  headFor,onPath,hidden,full,runLen,runReal,FED,canTarget,moves,preview,route,timeline,botWait,newPlayer,newGame,apply,view,results,botPending,botStep,botMove,turnKey,phaseTime,timeoutStep};
 if(typeof module!=="undefined")module.exports=api;else root.MUKHTAR=api;
 })(this);

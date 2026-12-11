@@ -96,6 +96,14 @@ input:focus{border-color:var(--blue);outline:none}
 .namerow input{flex:1;max-width:320px}
 .bigbtns{display:flex;gap:12px;flex-wrap:wrap}
 .join input{width:150px;text-transform:uppercase;letter-spacing:.12em}
+/* Идущие партии игрока — карточки в главном блоке. */
+.mygames{display:flex;flex-direction:column;gap:8px;max-width:600px}
+.mygame{display:flex;align-items:center;gap:12px;justify-content:space-between;background:var(--panel);color:var(--ink);border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 0 0 3px var(--gold, #f2b53a)}
+.mygame .mg-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mygame .mg-t>span{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.played .room{grid-template-columns:120px auto minmax(0,1fr) 48px auto}
+.played .when{color:var(--muted);font-size:13px;white-space:nowrap}
+.played .room .badge{justify-self:start}
 .stats{display:flex;gap:22px;flex-wrap:wrap;color:#cfdaf0;font-size:14px}
 .stats b{color:#fff;font-size:20px;font-weight:900;margin-right:4px}
 .sec{display:flex;flex-direction:column;gap:12px;margin-top:14px}
@@ -480,6 +488,8 @@ svg.board{width:100%;height:100%;display:block;touch-action:manipulation;filter:
   .hero-in{padding:28px 20px}
   .room{grid-template-columns:auto minmax(0,1fr) auto;padding:12px 14px}
   .room .names,.room .seats{display:none}
+  .played .room{grid-template-columns:auto minmax(0,1fr) auto}
+  .played .room .names{display:block;grid-column:1/-1;grid-row:2;white-space:normal}
   .rc,.dc{width:50px;height:72px}
   .ab{width:58px;height:66px}
   .hud>.panel{width:100%}

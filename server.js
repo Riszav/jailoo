@@ -11,6 +11,7 @@ const B = require("./shared/bunker.js");
 const F = require("./shared/mafia.js");
 const K = require("./shared/durak.js");
 const { STICKERS } = require("./shared/stickers.js");
+const { isAction } = require("./shared/common.js");
 const db = require("./db.js");
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -28,6 +29,7 @@ const STATIC = {
   "/": ["public/index.html", "text/html; charset=utf-8"],
   "/style.css": ["public/style.css", "text/css; charset=utf-8"],
   "/client.js": ["public/client.js", "text/javascript; charset=utf-8"],
+  "/common.js": ["shared/common.js", "text/javascript; charset=utf-8"],
   "/logic.js": ["shared/logic.js", "text/javascript; charset=utf-8"],
   "/nomad.js": ["shared/nomad.js", "text/javascript; charset=utf-8"],
   "/nomad-client.js": ["public/nomad-client.js", "text/javascript; charset=utf-8"],
@@ -58,18 +60,23 @@ const EMOTES = ["Кой!", "Жакшы!", "Ой-бой!", "Рахмат!", "Ре
 const STICKER_IDS = new Set(STICKERS.map((s) => s.id));
 // Настройки комнаты, которые переезжают в реванш.
 const KEEP_SETTINGS = ["turnTime", "mods", "mapSize", "target", "head", "talk"];
+// Старые партии «Жайлоо» сохранены без поля game — они дочитываются при загрузке (load) как zhailoo.
 const R = (g) => (g && GAMES[g.game]) || L;
 
 const games = new Map();
 const clients = new Set();
 // Аккаунты: users по id, индексы по логину и по идентификатору игрока (pid), sessions — по sha256 токена.
 const users = new Map(), byLogin = new Map(), byPid = new Map(), sessions = new Map();
+// Гости: pid → { hash ключа, когда заходил }. history: pid → последние сыгранные партии (и у гостей, и у аккаунтов).
+const guests = new Map(), history = new Map();
 
 async function load() {
   await db.init();
   for (const g of await db.all("games")) {
+    if (!g || typeof g.code !== "string") continue;
+    if (!g.game) g.game = "zhailoo";
     // После перезапуска у всех текущий отрезок таймера начинается заново.
-    const t = g.status === "play" ? R(g).phaseTime(g) : 0;
+    const t = g.status === "play" ? isolated(g.code, "load", () => R(g).phaseTime(g), 0) : 0;
     if (t && !g.paused) g.deadline = Date.now() + t * 1000;
     games.set(g.code, g);
   }
@@ -79,13 +86,35 @@ async function load() {
     if (now - se.createdAt < SESSION_TTL_MS && users.has(se.uid)) sessions.set(se.key, se);
     else persist("sessions", se.key, null);
   }
-  console.log(`Хранилище: ${db.name}. Партий: ${games.size}, аккаунтов: ${users.size}`);
+  for (const gs of await db.all("guests")) {
+    if (!gs || typeof gs.pid !== "string") continue;
+    if (now - (gs.lastAt || 0) < SESSION_TTL_MS) guests.set(gs.pid, gs);
+    else persist("guests", gs.pid, null);
+  }
+  for (const r of await db.all("results")) if (r && Array.isArray(r.players)) rememberResult(r);
+  console.log(`Хранилище: ${db.name}. Партий: ${games.size}, аккаунтов: ${users.size}, гостей: ${guests.size}`);
 }
 
 // Запись в хранилище не ждём: ошибка только пишется в лог, состояние в памяти остаётся верным.
 function persist(kind, key, data) {
   (data == null ? db.del(kind, key) : db.put(kind, key, data)).catch((e) => console.error(`Не удалось сохранить ${kind}/${key}:`, e.message));
 }
+
+// Остановка (деплой, перезапуск, Ctrl+C): дописываем отложенные изменения партий и ждём хранилище, потом выходим.
+let stopping = false;
+async function shutdown(sig) {
+  if (stopping) return;
+  stopping = true;
+  setTimeout(() => process.exit(1), 8000).unref();
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  for (const c of dirty) persist("games", c, games.get(c));
+  dirty.clear();
+  try { await db.close?.(); } catch (e) { console.error("Хранилище при остановке:", e.message); }
+  console.log(`Остановка (${sig}): изменения сохранены`);
+  process.exit(0);
+}
+for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => shutdown(sig));
 
 // Партии меняются часто — копим изменённые коды и пишем раз в секунду.
 const dirty = new Set();
@@ -110,37 +139,10 @@ function genCode() {
 
 const cleanName = (n) => String(n || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 24);
 
+// Что видит игрок, решают правила игры (view); сервер добавляет только оставшееся время хода.
 function viewFor(game, viewerId) {
   if (game.status !== "play") return game;
-  if (game.game === "nomad") return nomadView(game);
-  if (game.game === "mukhtar") return mukhtarView(game, viewerId);
-  if (game.game === "bunker") return withTimer(B.view(game, viewerId), game);
-  if (game.game === "mafia") return withTimer(F.view(game, viewerId), game);
-  if (game.game === "durak") return withTimer(K.view(game, viewerId), game);
-  const v = structuredClone(game);
-  const me = v.players.findIndex((p) => p.id === viewerId);
-  for (const k in v.steals) if (me !== v.steals[k].t && me !== v.steals[k].v) delete v.steals[k].r;
-  v.timeLeft = game.paused ? game.pausedLeft ?? null : game.deadline ? Math.max(0, game.deadline - Date.now()) : null;
-  delete v.deadline;
-  delete v.pausedLeft;
-  delete v.timerKey;
-  for (const p of v.players) {
-    p.resCount = L.sum(p.res);
-    p.devCount = p.dev.length;
-    // Отдавший место боту продолжает видеть карты своего места.
-    if (p.id !== viewerId && p.was !== viewerId) {
-      p.res = L.emptyRes();
-      p.dev = [];
-    }
-  }
-  v.deckCount = v.deck.length;
-  v.deck = [];
-  // Порядок колоды судьбы — секрет, игрокам видно только, сколько карт осталось.
-  if (v.fate) {
-    v.fateCount = v.fate.length;
-    delete v.fate;
-  }
-  return v;
+  return withTimer(R(game).view(game, viewerId), game);
 }
 
 function withTimer(v, game) {
@@ -149,6 +151,22 @@ function withTimer(v, game) {
   delete v.pausedLeft;
   delete v.timerKey;
   return v;
+}
+
+// Ошибка в правилах одной партии не должна ронять сервер и остальные партии: пишем в лог (не чаще раза в минуту
+// на партию) и продолжаем. Возвращает результат fn или fallback.
+const lastFail = new Map();
+function isolated(code, what, fn, fallback) {
+  try {
+    return fn();
+  } catch (e) {
+    const key = `${code}:${what}`, now = Date.now();
+    if (now - (lastFail.get(key) || 0) > 60000) {
+      lastFail.set(key, now);
+      console.error(`Партия ${code}: ошибка (${what}):`, e && e.stack ? e.stack : e);
+    }
+    return fallback;
+  }
 }
 
 // Чат лежит в партии, но приходит отдельными сообщениями, а не с каждым состоянием.
@@ -181,36 +199,39 @@ function presence(code) {
 // Отключившихся дольше OFFLINE_MS заменяем ботом. Если людей в сети не осталось вовсе, ждём: ходы и так доиграет таймер.
 function replaceOffline() {
   const now = Date.now();
-  for (const g of [...games.values()]) {
-    if (g.status !== "play" || g.paused) continue;
-    const here = watching(g.code);
-    if (!g.players.some((p) => !p.bot && here.has(p.id))) continue;
-    for (const p of g.players) {
-      if (p.bot || here.has(p.id)) continue;
-      const since = awaySince.get(`${g.code}:${p.id}`);
-      if (since == null) { awaySince.set(`${g.code}:${p.id}`, now); continue; }
-      if (now - since < OFFLINE_MS) continue;
-      const cur = games.get(g.code), pi = cur.players.findIndex((q) => q.id === p.id);
-      let next;
-      try {
-        next = R(cur).apply(cur, p.id, { type: "abandon" });
-      } catch (e) {
-        console.error(`Не удалось заменить ботом игрока в ${g.code}:`, e.message);
-        continue;
-      }
-      if (!next) continue;
-      next.players[pi].auto = true;
-      next.log[next.log.length - 1] = `@${pi} не в сети — пока за него играет бот`;
-      next.seq = (cur.seq || 0) + 1;
-      awaySince.delete(`${g.code}:${p.id}`);
-      games.set(g.code, next);
-      changed(g.code);
+  for (const g of [...games.values()]) isolated(g.code, "offline", () => replaceOfflineGame(g, now));
+}
+function replaceOfflineGame(g, now) {
+  if (g.status !== "play" || g.paused) return;
+  const here = watching(g.code);
+  if (!g.players.some((p) => !p.bot && here.has(p.id))) return;
+  for (const p of g.players) {
+    if (p.bot || here.has(p.id)) continue;
+    const since = awaySince.get(`${g.code}:${p.id}`);
+    if (since == null) { awaySince.set(`${g.code}:${p.id}`, now); continue; }
+    if (now - since < OFFLINE_MS) continue;
+    const cur = games.get(g.code), pi = cur.players.findIndex((q) => q.id === p.id);
+    let next;
+    try {
+      next = R(cur).apply(cur, p.id, { type: "abandon" });
+    } catch (e) {
+      console.error(`Не удалось заменить ботом игрока в ${g.code}:`, e.message);
+      continue;
     }
+    if (!next) continue;
+    next.players[pi].auto = true;
+    next.log[next.log.length - 1] = `@${pi} не в сети — пока за него играет бот`;
+    next.seq = (cur.seq || 0) + 1;
+    awaySince.delete(`${g.code}:${p.id}`);
+    games.set(g.code, next);
+    changed(g.code);
   }
 }
+
 // Игрок, которого заменили автоматически, вернулся в партию — отдаём ему место.
-function autoReclaim(g, pid) {
-  if (g.status !== "play" || !g.players.some((p) => p.bot && p.was === pid && p.auto)) return;
+// Если он сам отдал место боту, место возвращается, только когда он об этом попросил (кнопка «Вернуться» в списке).
+function autoReclaim(g, pid, asked = false) {
+  if (!g || g.status !== "play" || !g.players.some((p) => p.bot && p.was === pid && (p.auto || asked))) return;
   try {
     const next = R(g).apply(g, pid, { type: "reclaim" });
     for (const p of next.players) if (p.id === pid) delete p.auto;
@@ -267,41 +288,6 @@ const chatFor = (g, pid) => {
   return (g.chat || []).filter((m) => !sees || sees(g, pi, m));
 };
 
-// В «Кочёвке» скрыт только порядок тайлов в мешке.
-function nomadView(game) {
-  const v = { ...game, deck: [], deckCount: game.deck.length };
-  v.timeLeft = game.paused ? game.pausedLeft ?? null : game.deadline ? Math.max(0, game.deadline - Date.now()) : null;
-  delete v.deadline;
-  delete v.pausedLeft;
-  delete v.timerKey;
-  return v;
-}
-
-// В «Мухтаре» скрыты колода, чужие карты, чужой шёпот и цель, вместимость пещер, пока их не открыли. Что пещера полна — видно всем.
-function mukhtarView(game, viewerId) {
-  const v = structuredClone(game);
-  v.timeLeft = game.paused ? game.pausedLeft ?? null : game.deadline ? Math.max(0, game.deadline - Date.now()) : null;
-  delete v.deadline;
-  delete v.pausedLeft;
-  delete v.timerKey;
-  v.deckCount = v.deck.length;
-  v.deck = [];
-  for (const c of v.caves) {
-    c.full = M.full(c);
-    if (!c.open && !c.full) c.cap = null;
-  }
-  for (const p of v.players) {
-    p.handCount = p.hand.length;
-    p.whispered = p.whisper ? p.whisper.c : null;
-    if (p.id !== viewerId && p.was !== viewerId) {
-      p.hand = [];
-      p.whisper = null;
-      p.aim = null;
-    }
-  }
-  return v;
-}
-
 function summary(g) {
   return {
     code: g.code,
@@ -309,7 +295,8 @@ function summary(g) {
     status: g.status,
     createdAt: g.createdAt,
     host: g.host,
-    players: g.players.map((p, i) => ({ id: p.id, bot: p.bot, name: p.bot ? p.name : g.names?.[p.id] || `Игрок ${i + 1}` })),
+    // was — чьё место занял бот: по нему вернувшийся игрок находит свою партию в списке.
+    players: g.players.map((p, i) => ({ id: p.id, bot: p.bot, name: p.bot ? p.name : g.names?.[p.id] || `Игрок ${i + 1}`, ...(p.was ? { was: p.was } : {}) })),
     mods: Object.keys(g.mods || {}).filter((k) => g.mods[k]),
   };
 }
@@ -318,20 +305,28 @@ function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
 }
 
+function sendState(ws, g) {
+  const v = isolated(g.code, "view", () => stateFor(g, ws.playerId), null);
+  send(ws, v ? { t: "state", game: v } : { t: "error", message: "Не удалось показать партию — ошибка на сервере" });
+}
 function broadcastGame(code) {
   const g = games.get(code);
   for (const c of clients) {
     if (c.code !== code) continue;
-    if (g) send(c, { t: "state", game: stateFor(g, c.playerId) });
+    if (g) sendState(c, g);
     else send(c, { t: "closed", code });
   }
 }
 
+const gameList = () => [...games.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map((g) => isolated(g.code, "summary", () => summary(g), null)).filter(Boolean);
+
 let lobbyTimer = null;
+// Не чаще раза в 50 мс. Таймер не перезапускается: иначе частые ходы ботов в любой партии откладывали бы рассылку бесконечно.
 function broadcastLobby() {
-  clearTimeout(lobbyTimer);
+  if (lobbyTimer) return;
   lobbyTimer = setTimeout(() => {
-    const list = [...games.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(summary);
+    lobbyTimer = null;
+    const list = gameList();
     for (const c of clients) send(c, { t: "games", games: list });
   }, 50);
 }
@@ -364,16 +359,16 @@ function changed(code, bonus) {
   const g = games.get(code);
   if (g) {
     g.updatedAt = Date.now();
-    touchTimer(g, bonus);
+    isolated(code, "timer", () => touchTimer(g, bonus));
   }
-  if (g && g.status === "over" && !g.rated) rate(g);
+  if (g && g.status === "over" && !g.rated) isolated(code, "rating", () => rate(g));
   broadcastGame(code);
   // Кто какие каналы чата видит, меняется со смертью игрока и в конце партии — тогда рассылаем историю заново.
   if (g && R(g).chatSees) {
     const sig = `${g.status}:${(g.deaths || []).length}`;
     if (g.chatSig !== sig) {
       g.chatSig = sig;
-      for (const c of clients) if (c.code === code) send(c, { t: "chat", code, list: chatFor(g, c.playerId) });
+      for (const c of clients) if (c.code === code) isolated(code, "chat", () => send(c, { t: "chat", code, list: chatFor(g, c.playerId) }));
     }
   }
   broadcastLobby();
@@ -390,16 +385,20 @@ function handle(ws, msg) {
     case "hello": {
       if (typeof msg.id !== "string" || !/^[a-zA-Z0-9-]{8,64}$/.test(msg.id)) return send(ws, { t: "error", message: "Неверный идентификатор игрока" });
       const u = userByToken(msg.token);
+      let gkey = null;
       if (u) signIn(ws, u);
       else {
-        // Идентификатор аккаунта без токена не принимаем — выдаём гостю новый.
+        // Идентификатор аккаунта или чужого гостя без ключа не принимаем — выдаём новый.
         ws.userId = null;
-        ws.playerId = byPid.has(msg.id) ? crypto.randomUUID() : msg.id;
+        const g = guestHello(msg.id, msg.gkey);
+        ws.playerId = g.id;
+        gkey = g.gkey;
         ws.name = cleanName(msg.name);
       }
-      send(ws, { t: "welcome", id: ws.playerId, user: u ? priv(u) : null, expired: !!msg.token && !u, build: BUILD });
+      send(ws, { t: "welcome", id: ws.playerId, user: u ? priv(u) : null, expired: !!msg.token && !u, build: BUILD, ...(gkey ? { gkey } : {}) });
+      sendHistory(ws);
       send(ws, { t: "top", top: tops() });
-      send(ws, { t: "games", games: [...games.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(summary) });
+      send(ws, { t: "games", games: gameList() });
       return;
     }
     case "rename": {
@@ -449,10 +448,10 @@ function handle(ws, msg) {
       rememberName(g, ws);
       if (was && was !== code) presence(was);
       send(ws, { t: "opened", code });
-      send(ws, { t: "state", game: stateFor(g, ws.playerId) });
+      sendState(ws, g);
       send(ws, { t: "chat", code, list: chatFor(g, ws.playerId) });
       presence(code);
-      autoReclaim(games.get(code), ws.playerId);
+      autoReclaim(games.get(code), ws.playerId, msg.reclaim === true);
       return;
     }
     case "emote": {
@@ -504,9 +503,10 @@ function handle(ws, msg) {
     case "act": {
       const g = games.get(ws.code);
       if (!g || !ws.playerId) return send(ws, { t: "error", message: "Игра не открыта" });
+      if (!isAction(msg.action)) return send(ws, { t: "error", message: "Некорректное действие" });
       let next;
       try {
-        next = msg.action?.type === "setGame" ? switchGame(g, ws.playerId, msg.action.game) : R(g).apply(g, ws.playerId, msg.action || {});
+        next = msg.action.type === "setGame" ? switchGame(g, ws.playerId, msg.action.game) : R(g).apply(g, ws.playerId, msg.action || {});
       } catch (e) {
         return send(ws, { t: "error", message: e.message });
       }
@@ -615,7 +615,62 @@ async function auth(ws, msg) {
   }
   signIn(ws, u);
   send(ws, { t: "auth", user: priv(u), token: newSession(u), id: u.pid });
-  send(ws, { t: "games", games: [...games.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(summary) });
+  send(ws, { t: "games", games: gameList() });
+  sendHistory(ws);
+}
+
+// --- гостевая сессия ---
+// Гость — идентификатор игрока, который хранит браузер. Этот id виден другим в списке партий, поэтому при первом входе
+// сервер выдаёт к нему секретный ключ: браузер хранит его рядом с id, и без ключа под этим id больше не войти.
+// Гость, у которого ещё нет ключа (заходил до появления ключей), получает его при первом входе.
+const DAY_MS = 24 * 60 * 60 * 1000;
+function guestHello(id, key) {
+  const now = Date.now(), had = guests.get(id);
+  const mine = had && typeof key === "string" && key && had.hash.length === 64 && crypto.timingSafeEqual(Buffer.from(had.hash, "hex"), Buffer.from(sha(key), "hex"));
+  if (byPid.has(id) || (had && !mine)) id = crypto.randomUUID();
+  let gs = guests.get(id), gkey = null;
+  if (!gs) {
+    gkey = crypto.randomBytes(24).toString("base64url");
+    gs = { pid: id, hash: sha(gkey), createdAt: now, lastAt: now };
+    guests.set(id, gs);
+    persist("guests", id, gs);
+  } else if (now - gs.lastAt > DAY_MS) {
+    gs.lastAt = now;
+    persist("guests", id, gs);
+  }
+  return { id, gkey };
+}
+
+// --- история партий ---
+// Каждая законченная партия записывается в results; здесь — по HISTORY_MAX последних на игрока, свежие первыми.
+const HISTORY_MAX = 30;
+const pidOf = (p) => p.pid || (p.uid && users.get(p.uid)?.pid) || null;
+function rememberResult(r) {
+  const pids = new Set();
+  for (const p of r.players) {
+    const pid = pidOf(p);
+    if (!pid || pids.has(pid)) continue;
+    pids.add(pid);
+    const list = (history.get(pid) || []).filter((x) => !(x.code === r.code && x.endedAt === r.endedAt));
+    list.push(r);
+    list.sort((a, b) => b.endedAt - a.endedAt);
+    history.set(pid, list.slice(0, HISTORY_MAX));
+  }
+  return pids;
+}
+// Наружу — только имена и места, без идентификаторов игроков.
+function historyFor(pid) {
+  return (history.get(pid) || []).map((r) => {
+    const me = r.players.find((p) => pidOf(p) === pid);
+    return {
+      code: r.code, game: r.game, endedAt: r.endedAt, n: r.players.length,
+      place: me?.place ?? null, vp: me?.vp ?? null, delta: me?.delta ?? null,
+      winner: r.players.find((p) => p.place === 1)?.name || "", players: r.players.map((p) => p.name),
+    };
+  });
+}
+function sendHistory(ws) {
+  if (ws.playerId) send(ws, { t: "history", list: historyFor(ws.playerId) });
 }
 
 // --- рейтинг ---
@@ -672,13 +727,17 @@ function rate(g) {
     a.u.lastAt = Date.now();
     persist("users", a.u.id, a.u);
   }
-  persist("results", g.code, {
+  // pid — чья это партия (гость или аккаунт; за ушедшего доигрывал бот — его was). Наружу pid не отдаётся.
+  const rec = {
     code: g.code, game, startedAt: g.startedAt, endedAt: g.endedAt || Date.now(), size: g.size, turns: g.turnNo, mods: g.mods || {},
     players: seats.map(({ r, u }) => {
       const p = g.players[r.i];
-      return { name: p.bot ? p.name : g.names?.[p.id] || u?.name || `Игрок ${r.i + 1}`, uid: u?.id || null, bot: p.bot, place: r.place, vp: r.vp, delta: g.ratings[r.i]?.delta ?? null };
+      return { name: p.bot ? p.name : g.names?.[p.id] || u?.name || `Игрок ${r.i + 1}`, uid: u?.id || null, pid: p.bot ? p.was || null : p.id, bot: p.bot, place: r.place, vp: r.vp, delta: g.ratings[r.i]?.delta ?? null };
     }),
-  });
+  };
+  persist("results", `${g.code}.${rec.endedAt}`, rec);
+  const pids = rememberResult(rec);
+  for (const c of clients) if (pids.has(c.playerId)) sendHistory(c);
   if (Object.keys(g.ratings).length) broadcastTop();
 }
 
@@ -715,25 +774,26 @@ function broadcastTop() {
 
 function botTick() {
   const now = Date.now();
-  for (const g of games.values()) {
-    if (g.status !== "play" || g.paused) continue;
-    const rules = R(g), bot = rules.botPending(g) >= 0;
-    if (!bot && !(g.deadline && now > g.deadline)) continue;
-    // Бот ждёт, пока у людей доиграет анимация прошлого хода.
-    if (bot && rules.botWait && now - (g.updatedAt || 0) < rules.botWait(g)) continue;
-    let next;
-    try {
-      next = bot ? rules.botStep(g) : rules.timeoutStep(g);
-    } catch (e) {
-      console.error(`${bot ? "Бот завис" : "Не удалось доиграть ход по таймеру"} в игре ${g.code}:`, e.message);
-      if (!bot) g.deadline = now + (rules.phaseTime(g) || 5) * 1000;
-      continue;
-    }
-    if (!next) continue;
-    next.seq = (g.seq || 0) + 1;
-    games.set(g.code, next);
-    changed(g.code);
+  for (const g of [...games.values()]) isolated(g.code, "bots", () => botTickGame(g, now));
+}
+function botTickGame(g, now) {
+  if (g.status !== "play" || g.paused) return;
+  const rules = R(g), bot = rules.botPending(g) >= 0;
+  if (!bot && !(g.deadline && now > g.deadline)) return;
+  // Бот ждёт, пока у людей доиграет анимация прошлого хода.
+  if (bot && rules.botWait && now - (g.updatedAt || 0) < rules.botWait(g)) return;
+  let next;
+  try {
+    next = bot ? rules.botStep(g) : rules.timeoutStep(g);
+  } catch (e) {
+    // Таймер переводим на новый отрезок, чтобы не повторять неудачный ход каждый тик; ошибку пишет isolated.
+    if (!bot) g.deadline = now + (rules.phaseTime(g) || 5) * 1000;
+    throw new Error(`${bot ? "бот завис" : "не удалось доиграть ход по таймеру"}: ${e.message}`);
   }
+  if (!next) return;
+  next.seq = (g.seq || 0) + 1;
+  games.set(g.code, next);
+  changed(g.code);
 }
 
 function cleanup() {
@@ -778,11 +838,17 @@ wss.on("connection", (ws) => {
     } catch {
       return send(ws, { t: "error", message: "Некорректное сообщение" });
     }
-    handle(ws, msg);
+    if (!msg || typeof msg !== "object" || Array.isArray(msg)) return send(ws, { t: "error", message: "Некорректное сообщение" });
+    try {
+      handle(ws, msg);
+    } catch (e) {
+      console.error(`Ошибка при обработке «${String(msg.t).slice(0, 20)}»:`, e && e.stack ? e.stack : e);
+      send(ws, { t: "error", message: "Ошибка на сервере, попробуйте ещё раз" });
+    }
   });
   ws.on("close", () => {
     clients.delete(ws);
-    presence(ws.code);
+    isolated(ws.code, "presence", () => presence(ws.code));
   });
 });
 

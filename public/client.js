@@ -24,6 +24,8 @@ if (token) try { account = JSON.parse(store.get("zh.account")); } catch {}
 
 let ws = null, connected = false, retry = 0, build = null;
 let games = [], game = null, currentCode = null;
+// played — сыгранные партии этого игрока (гостя или аккаунта), свежие первыми; приходят от сервера.
+let played = [];
 // gk — какую игру создаём из лобби: «Жайлоо», «Кочёвка» или «Мухтар»; n — тайл, который игрок примеряет на поле «Кочёвки»;
 // mk — карта, режим и цель, которые игрок выбрал в «Мухтаре».
 let ui = { gk: ["nomad", "mukhtar", "bunker", "mafia", "durak"].includes(store.get("zh.gk")) ? store.get("zh.gk") : "zhailoo", topGame: ["all", "zhailoo", "nomad", "mukhtar", "bunker", "mafia", "durak"].includes(store.get("zh.topgame")) ? store.get("zh.topgame") : "all", mk: null, n: null, nr: 0, auth: null, authForm: { login: "", password: "", name: "" }, summaryHidden: false, mode: null, panel: null, robberHex: null, disc: emptyRes(), give: emptyRes(), get: emptyRes(), bg: "wood", bt: "brick", yopA: "wood", yopB: "ore", mono: "grain", quick: false, quickSent: 0 };
@@ -57,7 +59,7 @@ function connect() {
     connected = true;
     retry = 0;
     setConn();
-    ws.send(JSON.stringify({ t: "hello", id: myId, name: myName, token }));
+    ws.send(JSON.stringify({ t: "hello", id: myId, gkey: store.get("zh.gkey") || "", name: myName, token }));
     if (currentCode) ws.send(JSON.stringify({ t: "open", code: currentCode }));
   };
   ws.onmessage = (ev) => {
@@ -68,6 +70,8 @@ function connect() {
       if (build && m.build && m.build !== build) return location.reload();
       build = m.build;
       if (m.id !== myId) { myId = m.id; store.set("zh.id", myId); }
+      // Ключ гостевой сессии: без него под этим id больше не войти, поэтому храним его вместе с id.
+      if (m.gkey) store.set("zh.gkey", m.gkey);
       if (m.expired) { token = ""; store.set("zh.token", ""); toast("Сессия истекла — войдите снова"); }
       setAccount(m.user);
       render();
@@ -91,11 +95,12 @@ function connect() {
         setAccount(null);
         myId = newId();
         store.set("zh.id", myId);
-        ws.send(JSON.stringify({ t: "hello", id: myId, name: myName }));
+        ws.send(JSON.stringify({ t: "hello", id: myId, gkey: store.get("zh.gkey") || "", name: myName }));
         if (currentCode) ws.send(JSON.stringify({ t: "open", code: currentCode }));
       }
       render();
     }
+    else if (m.t === "history") { played = Array.isArray(m.list) ? m.list : []; if (!game) render(); }
     else if (m.t === "top") {
       tops = m.top || { all: [] };
       const mine = account && (tops.all || []).find((u) => u.login === account.login);
@@ -509,6 +514,30 @@ const MSTEPS = [
   "Спасает только полная пещера. Неполная не спасёт никого. Волк в пещере зазывает к себе, а волк снаружи может обрушить «Завалом» место в чужой. Выигрывает тот, у кого больше очков.",
 ];
 
+// Идущая партия игрока — карточка в главном блоке: во что, с кем, и кнопка вернуться за стол.
+function activeHTML(g) {
+  const k = GKIND[g.game] ? g.game : "zhailoo", away = g.status === "play" && g.players.some((p) => p.bot && p.was === myId);
+  const others = g.players.filter((p) => p.id !== myId && p.was !== myId).map((p) => esc(p.name));
+  return `<div class="mygame"><span class="mg-t"><b>${g.status === "play" ? (away ? "За вас играет бот" : "Ваша партия идёт") : "Ваша комната ждёт игроков"}</b>
+    <span><span class="badge game-${k}">${GKIND[k].name}</span> ${others.length ? `с ${others.join(", ")}` : "пока никого"} · <span class="code">${esc(g.code)}</span></span></span>
+    <button class="btn small green" data-open="${esc(g.code)}" ${away ? 'data-back="1"' : ""}>${away ? "Вернуться" : g.status === "play" ? "Продолжить" : "Открыть"}</button></div>`;
+}
+const when = (t) => new Date(t).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+// Сыгранные партии: из истории на сервере; законченные партии, которые ещё лежат на сервере, можно открыть и посмотреть итоги.
+function playedHTML(isMine) {
+  const list = played.map((r) => ({ ...r }));
+  for (const g of games) if (g.status === "over" && isMine(g) && !list.some((r) => r.code === g.code)) list.push({ code: g.code, game: g.game, endedAt: g.createdAt, n: g.players.length, players: g.players.map((p) => p.name), place: null });
+  if (!list.length) return "";
+  const live = new Set(games.filter((g) => g.status === "over").map((g) => g.code));
+  return `<div class="panel rooms played"><div class="rooms-h"><h3>Сыгранные партии</h3>${account ? "" : `<span class="hint">Хранятся за этим браузером — войдите, чтобы видеть их на любом устройстве</span>`}</div>
+    ${list.slice(0, 15).map((r) => { const k = GKIND[r.game] ? r.game : "zhailoo"; return `<div class="room">
+      <span class="when">${when(r.endedAt)}</span>
+      <span class="badge game-${k}">${GKIND[k].name}</span>
+      <span class="names">${r.place === 1 ? "<b>Победа</b> · " : r.place ? `${r.place} место из ${r.n}${r.winner ? ` · победил ${esc(r.winner)}` : ""} · ` : ""}${(r.players || []).map(esc).join(", ")}</span>
+      <span class="seats">${r.delta != null ? `<span class="${r.delta >= 0 ? "up" : "down"}">${r.delta >= 0 ? "+" : ""}${r.delta}</span>` : ""}</span>
+      <span class="row">${live.has(r.code) ? `<button class="btn small" data-open="${esc(r.code)}">Итоги</button>` : ""}</span></div>`; }).join("")}</div>`;
+}
+
 function renderLobby() {
   document.title = "Жайлоо";
   document.body.classList.remove("ingame");
@@ -517,7 +546,8 @@ function renderLobby() {
   const away = (g) => g.status === "play" && g.players.some((p) => p.bot && p.was === myId);
   const open = games.filter((g) => g.status === "lobby" && !isMine(g));
   const playing = games.filter((g) => g.status === "play");
-  const mine = games.filter(isMine);
+  // Свои идущие партии и комнаты — наверху; законченные — в «Сыгранных партиях».
+  const mine = games.filter((g) => isMine(g) && g.status !== "over").sort((a, b) => (b.status === "play") - (a.status === "play"));
   const row = (g, label, cls) => { const k = GKIND[g.game] ? g.game : "zhailoo", K = GKIND[k]; return `<div class="room"><span class="code">${esc(g.code)}</span>
     <span class="avatars">${g.players.map((p, i) => ava(p.name, K.rules().COLORS[i], "sm")).join("")}</span>
     <span class="names"><span class="badge game-${k}">${K.name}</span> ${g.status === "lobby" ? '<span class="badge">ждёт игроков</span> ' : ""}${(g.mods || []).map((m) => `<span class="badge" title="${esc(K.rules().MODS[m]?.text || "")}">${esc(K.rules().MODS[m]?.name || m)}</span> `).join("")}${g.players.map((p) => esc(p.name)).join(", ")}</span>
@@ -566,6 +596,7 @@ function renderLobby() {
         <div class="playbox">
           <label for="myname">Ваше имя</label>
           <div class="namerow"><input id="myname" maxlength="24" value="${esc(ui.nameDraft ?? myName)}" placeholder="Например, Айгуль"><button class="btn ghost" data-a="rename">Сохранить</button></div>
+          ${mine.length ? `<div class="mygames">${mine.map(activeHTML).join("")}</div>` : ""}
           <div class="bigbtns">
             <button class="btn green big" data-a="quick">${ICON("bot")}Играть с ботами</button>
             <button class="btn blue big" data-a="create">${ICON("users")}Играть с друзьями</button>
@@ -578,6 +609,7 @@ function renderLobby() {
     <section class="sec" id="sec-rooms">
       <h2>Комнаты</h2>
       ${mine.length ? `<div class="panel rooms"><div class="rooms-h"><h3>Ваши игры</h3></div>${mine.map((g) => row(g, away(g) ? "Вернуться" : "Продолжить", "green")).join("")}</div>` : ""}
+      ${playedHTML(isMine)}
       <div class="panel rooms"><div class="rooms-h"><h3>Ждут игроков</h3><button class="btn small blue" data-a="create">Создать комнату</button></div>
         ${open.length ? open.map((g) => row(g, "Войти", "blue")).join("") : `<p class="empty">Открытых комнат нет. Создайте свою и позовите друзей или сыграйте с ботами.</p>`}</div>
     </section>

@@ -20,6 +20,20 @@ function fileStore() {
   const touch = (kind) => timers.has(kind) || timers.set(kind, setTimeout(() => flush(kind), 500));
   return {
     name: "файлы data/",
+    // Перед остановкой: всё, что ждёт записи, пишем сразу и синхронно.
+    async close() {
+      for (const [kind, t] of timers) {
+        clearTimeout(t);
+        timers.delete(kind);
+        try {
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+          fs.writeFileSync(file(kind) + ".tmp", JSON.stringify(Object.fromEntries(kinds.get(kind))));
+          fs.renameSync(file(kind) + ".tmp", file(kind));
+        } catch (e) {
+          console.error(`Не удалось сохранить ${kind}:`, e.message);
+        }
+      }
+    },
     async init() {},
     async all(kind) {
       let m = new Map();
@@ -49,8 +63,15 @@ function pgStore(url) {
   // SSL задаётся в самой строке подключения (?sslmode=require у Neon и внешнего адреса Render).
   const pool = new Pool({ connectionString: url, max: 4 });
   pool.on("error", (e) => console.error("Postgres:", e.message));
+  // Незавершённые запросы: перед остановкой дожидаемся их.
+  const pending = new Set();
+  const track = (p) => { pending.add(p); p.finally(() => pending.delete(p)).catch(() => {}); return p; };
   return {
     name: "Postgres",
+    async close() {
+      await Promise.allSettled([...pending]);
+      await pool.end();
+    },
     async init() {
       await pool.query(`CREATE TABLE IF NOT EXISTS kv (
         kind text NOT NULL, key text NOT NULL, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),
@@ -61,14 +82,14 @@ function pgStore(url) {
       return rows.map((r) => r.data);
     },
     async put(kind, key, data) {
-      await pool.query(
+      await track(pool.query(
         `INSERT INTO kv (kind, key, data) VALUES ($1, $2, $3)
          ON CONFLICT (kind, key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
         [kind, key, JSON.stringify(data)],
-      );
+      ));
     },
     async del(kind, key) {
-      await pool.query("DELETE FROM kv WHERE kind = $1 AND key = $2", [kind, key]);
+      await track(pool.query("DELETE FROM kv WHERE kind = $1 AND key = $2", [kind, key]));
     },
   };
 }

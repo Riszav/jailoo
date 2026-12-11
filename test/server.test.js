@@ -52,9 +52,10 @@ class Client {
     });
     await new Promise((ok, fail) => { this.ws.once("open", ok); this.ws.once("error", fail); });
     this.id = hello.id || "test-" + Math.random().toString(36).slice(2, 12);
-    this.send({ t: "hello", id: this.id, name: hello.name || "Тестер", token: hello.token });
+    this.send({ t: "hello", id: this.id, gkey: hello.gkey, name: hello.name || "Тестер", token: hello.token });
     const w = await this.next((m) => m.t === "welcome");
     this.pid = w.id;
+    this.gkey = w.gkey || hello.gkey; // ключ гостевой сессии, как его хранит браузер
     return w;
   }
   send(m) { this.ws.send(typeof m === "string" ? m : JSON.stringify(m)); }
@@ -419,9 +420,18 @@ describe("Партия с ботами, рейтинг, реванш", () => {
     assert.deepEqual(n.players.filter((p) => p.bot).map((p) => p.level).sort(), ["easy", "hard"]);
     // Итоги записаны на диск.
     await sleep(1800);
-    const results = JSON.parse(fs.readFileSync(path.join(DATA, "results.json"), "utf8"));
-    assert.equal(results[code].game, "nomad");
-    assert.equal(results[code].players.length, 3);
+    const results = Object.values(JSON.parse(fs.readFileSync(path.join(DATA, "results.json"), "utf8")));
+    const rec = results.find((r) => r.code === code);
+    assert.equal(rec.game, "nomad");
+    assert.equal(rec.players.length, 3);
+    // Партия попала в историю игрока: место и победитель, без идентификаторов игроков.
+    const hist = await a.next((m) => m.t === "history" && m.list.some((r) => r.code === code));
+    const mine = hist.list.find((r) => r.code === code);
+    assert.equal(mine.game, "nomad");
+    assert.equal(mine.n, 3);
+    assert.ok(mine.place >= 1 && mine.place <= 3);
+    assert.equal(mine.delta, g.ratings[seat].delta);
+    assert.ok(!JSON.stringify(hist).includes(a.pid), "в истории нет идентификаторов");
     a.reg = reg;
     a.close();
   });
@@ -463,6 +473,23 @@ describe("Партия с ботами, рейтинг, реванш", () => {
 });
 
 describe("Сохранение и перезапуск", () => {
+  test("остановка сразу после изменения: сервер дописывает его перед выходом", { timeout: 30000 }, async () => {
+    const a = new Client();
+    await a.connect();
+    const code = await newRoom(a, "mafia");
+    a.act({ type: "addBot" });
+    await a.state((g) => g.players.length === 2);
+    a.close();
+    await stopServer(); // без паузы: запись партий отложена на ~1 с
+    await startServer();
+    const b = new Client();
+    await b.connect({ id: a.id, gkey: a.gkey });
+    const list = (await b.next((m) => m.t === "games")).games;
+    const g = list.find((x) => x.code === code);
+    assert.ok(g, "комната пережила остановку");
+    assert.equal(g.players.length, 2, "последнее изменение (бот) тоже");
+    b.close();
+  });
   test("партии и аккаунты переживают перезапуск сервера", { timeout: 30000 }, async () => {
     const a = new Client();
     await a.connect();
@@ -482,6 +509,100 @@ describe("Сохранение и перезапуск", () => {
     const g = await b.state((x) => x.code === code);
     assert.equal(g.host, w.id);
     b.close();
+  });
+});
+
+describe("Список партий", () => {
+  test("частые ходы ботов в одной партии не задерживают список партий у остальных", { timeout: 30000 }, async () => {
+    const a = new Client(), b = new Client(), c = new Client();
+    await a.connect(); await b.connect(); await c.connect();
+    // Партия, где боты ходят каждые 20 мс.
+    await newRoom(a, "nomad");
+    a.act({ type: "setTarget", target: 150 });
+    a.act({ type: "addBot", level: "easy" }); a.act({ type: "addBot", level: "easy" });
+    await a.state((g) => g.players.length === 3);
+    a.act({ type: "start" });
+    await a.state((g) => g.status === "play");
+    a.act({ type: "abandon" });
+    await sleep(200);
+    c.drain();
+    // Пока боты ходят, b создаёт комнату — c должен увидеть её в списке.
+    const code = await newRoom(b, "durak");
+    await c.next((m) => m.t === "games" && m.games.some((g) => g.code === code), 1000);
+    a.close(); b.close(); c.close();
+  });
+});
+
+describe("Гостевая сессия и история партий", () => {
+  test("гость получает ключ; с ключом — тот же игрок, без ключа или с чужим — новый", async () => {
+    const a = new Client();
+    const w = await a.connect();
+    assert.equal(w.id, a.id);
+    assert.ok(typeof w.gkey === "string" && w.gkey.length >= 20, "ключ выдан при первом входе");
+    a.close();
+    const same = new Client();
+    const w2 = await same.connect({ id: a.id, gkey: a.gkey });
+    assert.equal(w2.id, a.id, "с ключом — тот же игрок");
+    assert.equal(w2.gkey, undefined, "ключ повторно не выдаётся");
+    const thief = new Client();
+    const w3 = await thief.connect({ id: a.id });
+    assert.notEqual(w3.id, a.id, "по одному id чужого гостя не войти");
+    const thief2 = new Client();
+    assert.notEqual((await thief2.connect({ id: a.id, gkey: "wrong-key" })).id, a.id);
+    same.close(); thief.close(); thief2.close();
+  });
+
+  test("гость видит сыгранные партии, и после перезапуска сервера тоже", { timeout: 60000 }, async () => {
+    const a = new Client();
+    await a.connect();
+    let h = await a.next((m) => m.t === "history");
+    assert.deepEqual(h.list, [], "у нового гостя история пустая");
+    const code = await newRoom(a, "nomad");
+    a.act({ type: "setTarget", target: 60 });
+    a.act({ type: "addBot", level: "easy" });
+    await a.state((g) => g.players.length === 2);
+    a.act({ type: "start" });
+    await a.state((g) => g.status === "play");
+    a.act({ type: "abandon" });
+    await a.state((x) => x.status === "over", 40000);
+    h = await a.next((m) => m.t === "history" && m.list.length === 1);
+    assert.equal(h.list[0].code, code);
+    assert.equal(h.list[0].game, "nomad");
+    assert.equal(h.list[0].n, 2);
+    assert.ok([1, 2].includes(h.list[0].place));
+    assert.equal(h.list[0].delta, null, "у гостя рейтинга нет");
+    a.close();
+    await sleep(1800);
+    await stopServer();
+    await startServer();
+    const b = new Client();
+    await b.connect({ id: a.id, gkey: a.gkey });
+    const after = await b.next((m) => m.t === "history");
+    assert.deepEqual(after.list.map((r) => r.code), [code]);
+    // Чужой гость с тем же id без ключа истории не видит.
+    const c = new Client();
+    await c.connect({ id: a.id });
+    assert.deepEqual((await c.next((m) => m.t === "history")).list, []);
+    b.close(); c.close();
+  });
+
+  test("гость регистрируется — история остаётся за аккаунтом", { timeout: 60000 }, async () => {
+    const a = new Client();
+    await a.connect();
+    await newRoom(a, "nomad");
+    a.act({ type: "setTarget", target: 60 });
+    a.act({ type: "addBot", level: "easy" });
+    await a.state((g) => g.players.length === 2);
+    a.act({ type: "start" });
+    await a.state((g) => g.status === "play");
+    a.act({ type: "abandon" });
+    await a.state((x) => x.status === "over", 40000);
+    await a.next((m) => m.t === "history" && m.list.length === 1);
+    a.drain();
+    a.send({ t: "register", login: "guest_then_user", password: "secret1" });
+    await a.next((m) => m.t === "auth");
+    assert.equal((await a.next((m) => m.t === "history")).list.length, 1);
+    a.close();
   });
 });
 
@@ -521,7 +642,7 @@ describe("Замена отключившегося ботом", () => {
     await a.state((x) => x.players.some((p) => p.was === b.pid && p.auto), 15000);
     // Открыл сайт заново: на главной его партия видна, место помечено как его.
     const b2 = new Client();
-    await b2.connect({ id: b.id });
+    await b2.connect({ id: b.id, gkey: b.gkey });
     const list = (await b2.next((m) => m.t === "games" && m.games.some((g) => g.code === code))).games;
     assert.ok(list.find((g) => g.code === code).players.some((p) => p.bot && p.was === b.pid), "в списке видно, чьё место занял бот");
     a.drain();

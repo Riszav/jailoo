@@ -320,7 +320,7 @@ describe("Чат и эмоции", () => {
     a.close(); spy.close();
   });
 
-  test("звуковой стикер слышат все за столом, но не чаще раза в 3 секунды", async () => {
+  test("звуковой стикер слышат все за столом, слать можно подряд", async () => {
     const a = new Client(), spy = new Client();
     await a.connect(); await spy.connect();
     const code = await newRoom(a);
@@ -329,9 +329,7 @@ describe("Чат и эмоции", () => {
     a.send({ t: "emote", e: "faah" });
     assert.equal((await spy.next((m) => m.t === "emote")).e, "faah");
     a.send({ t: "emote", e: "bruh" });
-    await a.error(/не чаще/);
-    a.send({ t: "emote", e: "Кой!" });
-    assert.equal((await spy.next((m) => m.t === "emote")).e, "Кой!", "обычные эмоции паузой не ограничены");
+    assert.equal((await spy.next((m) => m.t === "emote")).e, "bruh", "второй звук сразу следом проходит");
     spy.send({ t: "emote", e: "faah" });
     await spy.error(/только для игроков/);
     a.close(); spy.close();
